@@ -161,7 +161,7 @@ Realme 12x 5G, Chrome, read from the owner's screenshots. **The picture was brok
 | Normal | 41 fps at 60% resolution |
 | Much wider, probably "Desktop site" mode | 17 fps at 35% resolution |
 
-- Cause of the broken picture: fragment shaders may use 16-bit numbers unless told otherwise. 65535 is too large for a 16-bit decimal, so the random function returned 0 everywhere. Making it return 0 on the laptop gave the same picture. Not yet confirmed on the phone.
+- Cause of the broken picture: fragment shaders may use 16-bit numbers unless told otherwise. 65535 is too large for a 16-bit decimal, so the random function returned 0 everywhere. Making it return 0 on the laptop gave the same picture. Asking for 32-bit numbers fixed it, confirmed on the phone below.
 - Both rows would fit a similar cost per pixel if the second page was about 980 page pixels wide. Touch screens are now limited to the pixels of 1080p.
 
 New parts test on Intel Iris Xe at 1920 x 1080, opening view, median / 95th percentile:
@@ -174,6 +174,10 @@ New parts test on Intel Iris Xe at 1920 x 1080, opening view, median / 95th perc
 | Everything, fewer disk samples | 10.51 / 10.67 |
 
 Fewer samples is 16% faster and hard to tell apart at phone size. Visitors still get full detail everywhere until the phone has been measured.
+
+## Step 11, second phone test (2026-12-28)
+
+Realme 12x 5G, Chrome, normal page layout, full detail, phone charging. One reading from the owner's screenshot: **56 fps at 60% resolution**, with the disk, smoke and stars drawn correctly. The parts test has not been run on the phone yet.
 
 ## How to repeat
 
