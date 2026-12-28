@@ -1,6 +1,6 @@
 # Spec: Gargantua, versions 1 and 2
 
-Status: ACCEPTED 2026-12-27
+Status: ACCEPTED 2026-12-27, amended 2026-12-28 (reasons and test results in [plan.md](plan.md), section 1)
 Source: [intent.md](intent.md)
 
 This covers what we build and why. The file-by-file steps go in `plan.md`.
@@ -19,7 +19,7 @@ For each pixel, we follow a light ray backwards from the camera and find out wha
 
 **Why not start with B?** A gives us a trusted picture to compare B against. It also means there is something to publish if B runs out of time.
 
-**Trade-off to accept:** B works because a non-spinning black hole looks the same from every direction, so each ray stays in a flat plane and a small 2D table is enough. Spin breaks that, so version 3 will probably need a different method.
+**Trade-off to accept:** B works because a non-spinning black hole looks the same from every direction, so each ray stays in a flat plane and a small 2D table is enough. We build it for the current camera distance and rebuild it on zoom. Spin breaks that, so version 3 will probably need a different method.
 
 ## 2. Physics
 
@@ -27,7 +27,8 @@ Distances are measured in `rs`, the radius of the event horizon (the point of no
 
 | Item | Value | Use |
 |---|---|---|
-| Light bending | `acceleration = -1.5 * h² * position / r⁵`, where `h = length(cross(position, velocity))` | Moves each ray, one step at a time |
+| Light bending | `u'' = 1.5u² - u`, where `u = 1/r` and the ray is followed by its angle around the black hole | Moves each ray, one step at a time |
+| Camera correction | Multiply the part of each ray pointing toward or away from the black hole by `sqrt(1 - 1/r)`, where `r` is the camera distance | Without it, the shadow is up to 11.5% too large at `r = 4` |
 | Light can circle the black hole | `r = 1.5` | Check |
 | Shadow edge, seen from far away | `2.598` (exactly `3√3 / 2`) | Check |
 | Inner edge of the disk | `r = 3` | The closest stable orbit |
@@ -93,6 +94,8 @@ We measure instead of guessing, because browsers reveal little about the hardwar
 5. **The name and look come from a film.** Describe the project as "inspired by" *Interstellar*, and use no film images or music.
 
 ## 8. Decisions for the owner
+
+All accepted. Test phone: Realme 12x 5G. The repository may be public.
 
 1. Is A first, then B, the right order?
 2. Is TypeScript acceptable?
