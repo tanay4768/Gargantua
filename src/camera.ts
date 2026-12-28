@@ -4,8 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 export const MIN_DISTANCE = 4;
 export const MAX_DISTANCE = 40;
 /** Low over the disk, where the arch over the shadow is clearest. */
-const OPENING = { distance: 17, elevation: 5 };
-const FAR_START = { distance: 30, elevation: 1.5 };
+const OPENING = { distance: 17, elevation: 2.8 };
+const FAR_START = { distance: 32, elevation: 7 };
 const OPENING_SECONDS = 7;
 const FIELD_OF_VIEW = 50;
 /** Tangent of the narrowest half-width of view, so tall phone screens still show the disk. */

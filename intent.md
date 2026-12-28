@@ -1,6 +1,6 @@
 # Intent: Gargantua, a real-time black hole in the browser
 
-Status: ACCEPTED 2026-12-27
+Status: ACCEPTED 2026-12-27, amended 2026-12-28: planets and drifting smoke added at the owner's request
 Owner: Tanay
 
 Items marked **[assumed]** were proposed by Claude, not stated by the owner. They were accepted with this document and can still be changed later.
@@ -34,6 +34,8 @@ The brighter side is a visual clue that the disk is moving at extreme speed. Eve
 
 - Black hole shadow, glowing accretion disk, and background stars distorted by gravity
 - The far side of the disk appears bent over and under the shadow
+- The disk breaks into drifting smoke toward its outer edge
+- A planet and a smaller body orbit the black hole, and their light bends too
 - Camera can orbit and zoom, with mouse and touch **[assumed]**
 - Built with WebGL and Three.js
 
@@ -66,7 +68,7 @@ The brighter side is a visual clue that the disk is moving at extreme speed. Eve
 ## Out of scope for now [assumed]
 
 - Flying into the black hole
-- Planets, spacecraft, sound or a story
+- Spacecraft, sound or a story
 - VR
 - Accounts, a backend or analytics
 

@@ -12,6 +12,9 @@ uniform int uMode;
 uniform float uTime; // in units of light crossing one horizon radius
 uniform float uBeaming; // 0 = film look, 1 = full physics
 uniform float uPeakTemperature; // hottest part of the disk, in kelvin
+uniform float uSmoke; // 0 = tidy disk, 1 = torn into smoke toward the outer edge
+uniform sampler2D uNoise; // made by src/noise.ts
+uniform vec4 uBodies[2]; // planets: position and radius
 
 const int MODE_GRID = 0; // bent sky grid only
 const int MODE_CHECKER = 1; // grid plus a checkered disk
@@ -21,6 +24,7 @@ const int MODE_STARS = 4; // bent stars without the disk
 
 const float DISK_INNER = 3.0;
 const float DISK_OUTER = 12.0;
+const float SMOKE_OUTER = 14.5;
 
 const float PI = 3.14159265359;
 const float STEP = PI / 12.0; // 15 degrees, chosen by the test in plan.md section 1
@@ -37,11 +41,23 @@ float hermite(float u0, float w0, float u1, float w1, float t) {
          (3.0 * t2 - 2.0 * t3) * u1 + (t3 - t2) * STEP * w1;
 }
 
+// How fast u changes with angle, between two steps.
+float hermiteSlope(float u0, float w0, float u1, float w1, float t) {
+  float t2 = t * t;
+  return (6.0 * t2 - 6.0 * t) * (u0 - u1) / STEP + (3.0 * t2 - 4.0 * t + 1.0) * w0 +
+         (3.0 * t2 - 2.0 * t) * w1;
+}
+
 // Follows u = 1/r by angle around the hole.
 // Returns the angle at which the ray leaves for the sky, or -1.0 if it falls in.
-// hitU holds u at the first three disk plane crossings, or 0 where the disk was missed.
-float traceRay(float u, float w, float crossing, out vec3 hitU) {
-  hitU = vec3(0.0);
+// crossU and crossW hold u and its slope at the first three disk plane crossings, bodyU and bodyW
+// at the angles where the ray passes each planet. They are 0 where the ray never gets that far.
+float traceRay(float u, float w, float crossing, vec2 bodyAngle, out vec3 crossU, out vec3 crossW,
+               out vec2 bodyU, out vec2 bodyW) {
+  crossU = vec3(0.0);
+  crossW = vec3(0.0);
+  bodyU = vec2(0.0);
+  bodyW = vec2(0.0);
   int hit = 0;
   for (int i = 0; i < MAX_STEPS; i++) {
     // One RK4 step.
@@ -57,10 +73,22 @@ float traceRay(float u, float w, float crossing, out vec3 hitU) {
 
     float t = crossing / STEP - float(i);
     if (t <= 1.0) {
-      float uc = hermite(u, w, nextU, nextW, t);
-      if (hit < 3 && uc >= 1.0 / DISK_OUTER && uc <= 1.0 / DISK_INNER) hitU[hit] = uc;
+      if (hit < 3) {
+        crossU[hit] = hermite(u, w, nextU, nextW, t);
+        crossW[hit] = hermiteSlope(u, w, nextU, nextW, t);
+      }
       hit++;
       crossing += PI;
+    }
+    // Almost no ray comes near a planet, so check both at once.
+    vec2 tb = bodyAngle / STEP - float(i);
+    if (tb.x >= 0.0 && tb.x < 1.0) {
+      bodyU.x = hermite(u, w, nextU, nextW, tb.x);
+      bodyW.x = hermiteSlope(u, w, nextU, nextW, tb.x);
+    }
+    if (tb.y >= 0.0 && tb.y < 1.0) {
+      bodyU.y = hermite(u, w, nextU, nextW, tb.y);
+      bodyW.y = hermiteSlope(u, w, nextU, nextW, tb.y);
     }
 
     if (nextU >= 1.0) return -1.0;
@@ -119,52 +147,41 @@ float hash(ivec2 cell, int seed) {
   return float((h ^ (h >> 16)) & 0xffffu) / 65535.0;
 }
 
-// Smooth random values. x wraps every `wrap` cells so the pattern has no seam around the disk.
-float noise(vec2 p, int wrap, int seed) {
-  ivec2 cell = ivec2(floor(p));
-  vec2 f = p - floor(p);
-  f = f * f * (3.0 - 2.0 * f);
-  int x0 = ((cell.x % wrap) + wrap) % wrap;
-  int x1 = (x0 + 1) % wrap;
-  return mix(mix(hash(ivec2(x0, cell.y), seed), hash(ivec2(x1, cell.y), seed), f.x),
-             mix(hash(ivec2(x0, cell.y + 1), seed), hash(ivec2(x1, cell.y + 1), seed), f.x), f.y);
-}
-
-// Long streaks: fine detail across the disk, coarse detail around it.
-float streaks(float r, float turn, float pixel, int seed) {
-  float sum = 0.0;
-  float weight = 0.5;
-  float across = 1.6;
-  int around = 5;
-  for (int i = 0; i < 4; i++) {
-    // Detail smaller than a pixel would flicker, so fade it to its average.
-    float visible = 1.0 - smoothstep(0.25, 0.8, across * pixel);
-    float n = noise(vec2(turn * float(around), r * across), around, seed + i);
-    sum += weight * mix(0.5, n, visible);
-    weight *= 0.55;
-    across *= 2.1;
-    around *= 2;
-  }
-  return sum / 1.0096; // total of the four weights
-}
-
 float orbitRate(float r) {
   return sqrt(0.5 / (r * r * r));
 }
 
-// Inner gas orbits faster than outer gas, which would wind the pattern ever tighter.
-// Two copies that restart at different times are blended, so neither is seen restarting.
-float swirl(float r, float azimuth, float pixel) {
+// How much gas there is, from 0 to 1. `height` is the height above the disk plane divided by r.
+float gasAt(float r, float azimuth, float height, float lod) {
+  float ragged = uSmoke * smoothstep(5.0, 13.0, r); // calm inside, turbulent outside
+  float turn = azimuth / (2.0 * PI);
+
+  // Turbulence: push the pattern around by a second, slowly changing pattern.
+  vec2 churn = textureLod(uNoise, vec2(turn * 2.0 + uTime * 0.0009 + height * 1.5,
+                                       r * 0.07 - uTime * 0.0014), max(lod - 1.0, 0.0)).ba - 0.5;
+  float across = (r + ragged * churn.x * 7.0 + height * r * 1.5) * 0.1;
+  turn += ragged * churn.y * 0.16;
+
+  // Inner gas orbits faster than outer gas, which would wind the pattern ever tighter.
+  // Two copies that restart at different times are blended, so neither is seen restarting.
   const float LIFE = 90.0;
   float sum = 0.0;
   for (int i = 0; i < 2; i++) {
     float clock = uTime / LIFE + 0.5 * float(i);
     float age = fract(clock);
-    float angle = azimuth + orbitRate(r) * (age + 0.35) * LIFE;
-    int seed = 17 * i + 5 * (int(floor(clock)) & 1023);
-    sum += (1.0 - abs(2.0 * age - 1.0)) * streaks(r, angle / (2.0 * PI), pixel, seed);
+    float moved = orbitRate(r) * (age + 0.35) * LIFE / (2.0 * PI);
+    vec2 at = vec2(turn + moved, across) + vec2(0.37, 0.43) * float(i) + 0.137 * floor(clock);
+    vec4 t = textureLod(uNoise, at, lod);
+    sum += (1.0 - abs(2.0 * age - 1.0)) * mix(t.r, t.g, 0.75 * ragged);
   }
-  return sum;
+  float amount = (sum - 0.27) / 0.46;
+
+  // Farther out, only the densest threads survive.
+  float cutoff = mix(0.0, 0.95, smoothstep(4.5, 13.5, r)) * uSmoke;
+  float gas = smoothstep(cutoff, cutoff + 0.6, amount + 0.08);
+  float tidyEdge = 1.0 - smoothstep(DISK_OUTER * 0.6, DISK_OUTER, r);
+  float smokyEdge = 1.0 - smoothstep(12.0, SMOKE_OUTER, r);
+  return gas * smoothstep(DISK_INNER, DISK_INNER + 0.3, r) * mix(tidyEdge, smokyEdge, uSmoke);
 }
 
 // Received / emitted light frequency. Same formula as frequencyShift() in ray.ts.
@@ -172,19 +189,14 @@ float frequencyShift(float r, float r0, float sweep) {
   return sqrt(1.0 - 1.5 / r) / (sqrt(1.0 - 1.0 / r0) * (1.0 - orbitRate(r) * sweep));
 }
 
-// Returns the light in rgb and how much it hides what is behind it in a.
-vec4 diskSurface(float r, float azimuth, float pixel, float shift) {
+// Light given off by gas at this distance.
+vec3 gasLight(float r, float gas, float shift) {
   // Heat of a thin disk: zero at the inner edge, brightest at r = 4.08, fading outward.
   float heat = (1.0 - sqrt(DISK_INNER / r)) / (r * r * r) / 0.0020982;
-  float gas = smoothstep(0.25, 0.75, swirl(r, azimuth, pixel));
-  float edge = smoothstep(DISK_INNER, DISK_INNER + 0.25, r) *
-               (1.0 - smoothstep(DISK_OUTER * 0.6, DISK_OUTER, r));
-  float light = heat * mix(0.25, 1.6, gas) * pow(shift, 4.0 * uBeaming);
-  float cover = edge * mix(0.45, 0.97, gas);
   // Heat follows temperature to the 4th power. Light from gas coming toward us is also shifted
   // toward blue, exactly as if that gas were hotter.
   float kelvin = uPeakTemperature * pow(max(heat, 1e-4), 0.25) * pow(shift, uBeaming);
-  return vec4(glowColor(kelvin) * light * cover, cover);
+  return glowColor(kelvin) * heat * mix(0.10, 1.7, gas * gas) * pow(shift, 4.0 * uBeaming);
 }
 
 // Plain squares for checking the shape. The underside of the disk is darker.
@@ -242,15 +254,20 @@ vec3 stars(vec3 dir, vec3 ddx, vec3 ddy, float focus) {
   vec2 face = vec2(dir[a], dir[b]) / depth;
   vec2 dx = (vec2(ddx[a], ddx[b]) - face * ddx[axis]) / depth;
   vec2 dy = (vec2(ddy[a], ddy[b]) - face * ddy[axis]) / depth;
-  return starLayer(face, dx, dy, side, 14.0, 0.30, 9.0, focus) +
-         starLayer(face, dx, dy, side, 37.0, 0.35, 2.5, focus) +
-         starLayer(face, dx, dy, side, 83.0, 0.40, 0.9, focus);
+  return starLayer(face, dx, dy, side, 14.0, 0.30, 4.0, focus) +
+         starLayer(face, dx, dy, side, 37.0, 0.35, 1.1, focus) +
+         starLayer(face, dx, dy, side, 83.0, 0.40, 0.4, focus);
 }
 
 struct Ray {
   float angle; // where it leaves for the sky, or -1.0 if it falls in
   float crossing; // angle of the first disk plane crossing
-  vec3 hitR; // distance at each of the first three crossings
+  vec3 crossU; // 1/r and its slope at each of the first three crossings
+  vec3 crossW;
+  vec3 hitR; // distance at each of those crossings
+  vec2 bodyAngle; // where the ray passes each planet, or -1.0 if it cannot touch it
+  vec2 bodyU;
+  vec2 bodyW;
   bvec3 hit;
   vec3 outward; // from the hole to the camera
   vec3 sideways; // with `outward`, spans the flat plane the ray stays in
@@ -278,10 +295,21 @@ Ray followRay(vec2 screen) {
   ray.crossing = atan(-ray.outward.y, ray.sideways.y);
   if (ray.crossing <= 0.0) ray.crossing += PI;
 
-  vec3 hitU;
-  ray.angle = traceRay(u0, w0, ray.crossing, hitU);
-  ray.hit = greaterThan(hitU, vec3(0.0));
-  ray.hitR = 1.0 / max(hitU, 1e-3);
+  // A planet can only be hit if it touches the flat plane this ray stays in.
+  vec3 side = cross(ray.outward, ray.sideways);
+  ray.bodyAngle = vec2(-1.0);
+  for (int k = 0; k < 2; k++) {
+    vec4 body = uBodies[k];
+    if (uMode != MODE_DISK || abs(dot(body.xyz, side)) > body.w) continue;
+    float a = atan(dot(body.xyz, ray.sideways), dot(body.xyz, ray.outward));
+    ray.bodyAngle[k] = a < 0.0 ? a + 2.0 * PI : a;
+  }
+
+  ray.angle = traceRay(u0, w0, ray.crossing, ray.bodyAngle, ray.crossU, ray.crossW, ray.bodyU,
+                       ray.bodyW);
+  ray.hit = bvec3(ivec3(greaterThanEqual(ray.crossU, vec3(1.0 / DISK_OUTER))) *
+                  ivec3(lessThanEqual(ray.crossU, vec3(1.0 / DISK_INNER))));
+  ray.hitR = 1.0 / clamp(ray.crossU, 1e-2, 1.0);
   return ray;
 }
 
@@ -291,26 +319,113 @@ float azimuthAt(Ray ray, int i) {
   return atan(p.z, p.x);
 }
 
-// Adds up the light from each time the ray passes through the disk, nearest first.
+// Color of a planet in rgb and how much of the pixel it covers in a.
+vec4 bodySurface(Ray ray, int k, float pixelAngle) {
+  float u = ray.bodyU[k];
+  if (ray.bodyAngle[k] < 0.0 || u <= 0.0 || u >= 1.0) return vec4(0.0);
+  vec4 body = uBodies[k];
+  float a = ray.bodyAngle[k];
+  vec3 away = cos(a) * ray.outward + sin(a) * ray.sideways;
+  vec3 around = cos(a) * ray.sideways - sin(a) * ray.outward;
+  // Close to the planet the ray is almost straight, so use an ordinary line and sphere.
+  vec3 along = normalize(around * u - away * ray.bodyW[k]);
+  vec3 from = away / u - body.xyz;
+  float nearest = dot(from, along);
+  float miss = sqrt(max(dot(from, from) - nearest * nearest, 0.0));
+  float toCamera = length(uCameraPos - body.xyz);
+  float edge = 1.5 * pixelAngle * toCamera;
+  float cover = 1.0 - smoothstep(body.w - edge, body.w, miss);
+  cover *= smoothstep(1.5 * body.w, 4.0 * body.w, toCamera); // never fly through solid rock
+  // The second image, bent around the far side of the hole, is thinner than a pixel.
+  cover *= 1.0 - smoothstep(1.05 * PI, 1.2 * PI, a);
+  if (cover <= 0.0) return vec4(0.0);
+
+  vec3 normal = normalize(from - along * (nearest + sqrt(max(body.w * body.w - miss * miss, 0.0))));
+  vec2 map = vec2(atan(normal.z, normal.x) / (2.0 * PI) + 0.3 * float(k), normal.y * 0.35);
+  vec4 rough = textureLod(uNoise, map, log2(max(edge / body.w * 60.0, 1.0)));
+  vec3 rock = k == 0 ? mix(vec3(0.10, 0.13, 0.17), vec3(0.42, 0.40, 0.38), smoothstep(0.35, 0.65, rough.g))
+                     : mix(vec3(0.12, 0.10, 0.09), vec3(0.34, 0.29, 0.25), rough.g);
+  // The glowing disk is the only sun here. It is wide, so the shadow edge is soft.
+  float lit = smoothstep(-0.25, 1.0, dot(normal, -normalize(body.xyz)));
+  return vec4(rock * glowColor(uPeakTemperature) * (0.9 * lit * lit + 0.01), cover);
+}
+
+// Adds up the light of the glowing gas and the planets along the ray, nearest first.
 // Returns the light in rgb and how much of the sky behind still shows in a.
-vec4 diskLight(Ray ray, vec3 pixel) {
+vec4 diskLight(Ray ray, vec3 pixel, float pixelAngle) {
   float r0 = length(uCameraPos);
   // Which way the light travels compared with the disk's rotation about the y axis.
   float sweep = -ray.impact * cross(ray.outward, ray.sideways).y;
+  // How steeply the ray's plane is tilted against the disk plane: 1 is upright, 0 is flat.
+  float tilt = max(length(vec2(ray.outward.y, ray.sideways.y)), 1e-3);
+
+  vec4 body0 = bodySurface(ray, 0, pixelAngle);
+  vec4 body1 = bodySurface(ray, 1, pixelAngle);
   vec3 light = vec3(0.0);
   float through = 1.0; // how much of what lies behind is still visible
+  // Start the samples at a slightly different depth in each pixel, so layers blend into smoke.
+  float shuffle = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+
   for (int i = 0; i < 3; i++) {
-    if (!ray.hit[i]) continue;
-    float r = ray.hitR[i];
+    float uc = ray.crossU[i];
+    if (uc <= 0.8 / SMOKE_OUTER || uc >= 1.0) continue; // passes well outside the smoke
+    float center = ray.crossing + float(i) * PI;
     // Every half turn makes the ring about 23 times thinner. Past a full turn it is far thinner
     // than a pixel and would show up as scattered dots, so fade it out.
-    float turned = ray.crossing + float(i) * PI;
-    float visible = 1.0 - smoothstep(2.15 * PI, 2.5 * PI, turned);
-    vec4 surface = diskSurface(r, azimuthAt(ray, i), pixel[i], frequencyShift(r, r0, sweep));
-    surface *= visible;
-    light += through * surface.rgb;
-    through *= 1.0 - surface.a;
+    float visible = 1.0 - smoothstep(2.05 * PI, 2.3 * PI, center);
+    if (visible <= 0.0) continue;
+
+    // The disk is a thin wedge, thicker outside. Take samples across it.
+    float thickness = mix(0.007, 0.022, smoothstep(4.0, 13.0, ray.hitR[i]));
+    float reach = min(asin(min(2.2 * thickness / tilt, 0.95)), 0.6);
+    int count = i == 0 ? 6 : (i == 1 ? 4 : 2);
+    float spacing = 2.0 / float(count);
+
+    // The ray's own equation gives u around the crossing, so nothing is traced twice.
+    float wc = ray.crossW[i];
+    float c2 = bend(uc);
+    float c3 = (3.0 * uc - 1.0) * wc;
+    float c4 = (3.0 * uc - 1.0) * c2 + 3.0 * wc * wc;
+
+    // Detail finer than the distance between samples would show as ripples, so blur it away.
+    float gap = reach * spacing * abs(wc) / (uc * uc);
+    float lod = max(log2(max(max(pixel[i], 0.22 * gap), 1e-4) * 51.2), 0.0);
+
+    for (int j = 0; j < count; j++) {
+      // Bunch the samples toward the middle of the disk, where the gas is densest.
+      float t = (float(j) + 0.5 + 0.12 * shuffle) * spacing - 1.0;
+      float d = reach * t * (0.4 + 0.6 * abs(t));
+      float step = reach * spacing * (0.4 + 1.2 * abs(t));
+      float a = center + d;
+      float u = uc + d * (wc + d * (c2 / 2.0 + d * (c3 / 6.0 + d * c4 / 24.0)));
+      if (a < 0.01 || u <= 1.0 / SMOKE_OUTER || u >= 1.0 / DISK_INNER) continue;
+      if (ray.bodyAngle.x < a) {
+        light += through * body0.a * body0.rgb;
+        through *= 1.0 - body0.a;
+        body0.a = 0.0;
+      }
+      if (ray.bodyAngle.y < a) {
+        light += through * body1.a * body1.rgb;
+        through *= 1.0 - body1.a;
+        body1.a = 0.0;
+      }
+      float r = 1.0 / u;
+      vec3 p = cos(a) * ray.outward + sin(a) * ray.sideways;
+      float gas = gasAt(r, atan(p.z, p.x), p.y, lod);
+      if (gas <= 0.0) continue;
+      float layer = p.y / thickness;
+      float depth = exp(-0.5 * layer * layer) / (2.507 * thickness);
+      float slope = (wc + d * (c2 + d * c3 / 2.0)) / u;
+      float path = step * sqrt(1.0 + slope * slope);
+      float cover = visible * (1.0 - exp(-mix(2.6, 1.3, smoothstep(6.0, 14.0, r)) * gas * depth * path));
+      light += through * cover * gasLight(r, gas, frequencyShift(r, r0, sweep));
+      through *= 1.0 - cover;
+    }
   }
+  light += through * body0.a * body0.rgb;
+  through *= 1.0 - body0.a;
+  light += through * body1.a * body1.rgb;
+  through *= 1.0 - body1.a;
   return vec4(light, through);
 }
 
@@ -348,6 +463,7 @@ void main() {
   vec2 dx = dFdx(vScreen);
   vec2 dy = dFdy(vScreen);
   float impactPixel = fwidth(ray.impact);
+  float pixelAngle = length(dFdy(ray.direction));
 
   // Gravity spreads or squeezes the patch of sky behind each pixel. A star's light is focused
   // by the ratio of the unbent patch to the bent one.
@@ -366,7 +482,8 @@ void main() {
   vec3 color;
   if (uMode == MODE_DISK) {
     // The innermost ring is thinner than a pixel, so take more samples there and only there.
-    bool nearRing = abs(ray.impact - 2.61) < 0.05 + impactPixel;
+    // Close up, the ring is many pixels wide and does not need them.
+    bool nearRing = impactPixel > 0.006 && abs(ray.impact - 2.61) < 0.05 + impactPixel;
     if (nearRing) {
       vec4 sum = vec4(0.0);
       // Across the ring the picture changes fast; along it, hardly at all. So put all nine
@@ -375,12 +492,12 @@ void main() {
       slope /= max(length(slope), 1e-9);
       vec2 across = slope.x * dx + slope.y * dy;
       for (int i = 0; i < 9; i++) {
-        sum += diskLight(followRay(vScreen + across * (float(i) - 4.0) / 9.0), pixel);
+        sum += diskLight(followRay(vScreen + across * (float(i) - 4.0) / 9.0), pixel, pixelAngle);
       }
       sum /= 9.0;
       color = sum.rgb + sum.a * starlight;
     } else {
-      vec4 disk = diskLight(ray, pixel);
+      vec4 disk = diskLight(ray, pixel, pixelAngle);
       color = disk.rgb + disk.a * starlight;
     }
   } else if (uMode == MODE_STARS) {

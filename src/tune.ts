@@ -60,6 +60,7 @@ export function addTuningPanel(hole: BlackHole, picture: Picture): void {
   };
   addSlider('Brighter side', [0, 1, 0.05], hole.beaming, (v) => (hole.beaming = v));
   addSlider('Temperature', [2500, 9000, 100], hole.temperature, (v) => (hole.temperature = v));
+  addSlider('Smoke', [0, 1, 0.05], hole.smoke, (v) => (hole.smoke = v));
   addSlider('Glow', [0, 0.5, 0.01], picture.glow, (v) => (picture.glow = v));
   addSlider('Exposure', [0.2, 3, 0.05], picture.exposure, (v) => (picture.exposure = v));
 

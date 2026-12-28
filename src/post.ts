@@ -12,7 +12,9 @@ import type { BlackHole } from './blackhole';
 import { FullscreenPass } from './fullscreen';
 
 /** Each level is half the size of the one before, so its blur reaches twice as far. */
-const LEVELS = 6;
+const LEVELS = 7;
+/** Sum of all level weights: 1 + 1.25 + 1.25^2 + ... Dividing by it means glow adds no light. */
+const GLOW_TOTAL = (1.25 ** LEVELS - 1) / 0.25;
 
 const header = `
 precision highp float;
@@ -47,7 +49,8 @@ void main() {
   sum += texture(uImage, uv + uTexel * vec2( 0.5, -0.5)).rgb * 2.0;
   sum += texture(uImage, uv + uTexel * vec2(-0.5,  0.5)).rgb * 2.0;
   sum += texture(uImage, uv + uTexel * vec2( 0.5,  0.5)).rgb * 2.0;
-  outColor = vec4(sum / 12.0, 1.0);
+  // Slightly favour the widest blurs: the film's lens washes light across the whole frame.
+  outColor = vec4(sum / 12.0 * 1.25, 1.0);
 }`;
 
 const developShader = `${header}
@@ -64,9 +67,11 @@ vec3 film(vec3 x) {
 void main() {
   vec2 uv = vScreen * 0.5 + 0.5;
   // A lens scatters a share of all the light, so what glows is taken from the sharp picture.
-  vec3 light = mix(texture(uImage, uv).rgb, texture(uGlowImage, uv).rgb / ${LEVELS}.0, uGlow);
+  vec3 light = mix(texture(uImage, uv).rgb, texture(uGlowImage, uv).rgb / ${GLOW_TOTAL.toFixed(4)}, uGlow);
   // Lenses are slightly darker toward the corners.
   light *= 1.0 - 0.22 * smoothstep(0.6, 2.0, dot(vScreen, vScreen));
+  // Film stock tint: slightly less green gives the pinkish white of the reference pictures.
+  light *= vec3(1.03, 0.94, 1.02);
   vec3 color = pow(film(light * uExposure), vec3(1.0 / 2.2));
   // A trace of noise hides the steps between dark shades in the glow.
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -76,8 +81,8 @@ void main() {
 /** Turns raw light into the finished picture: lens glow, exposure and film response. */
 export class Picture {
   /** Share of the light that the lens scatters, from 0 to 1. */
-  glow = 0.12;
-  exposure = 0.9;
+  glow = 0.36;
+  exposure = 1.9;
 
   private readonly size = new Vector2();
   private readonly scene = lightTarget();

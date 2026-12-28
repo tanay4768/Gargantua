@@ -92,6 +92,31 @@ Intel Iris Xe at 1920 × 1080, median / 95th percentile. The slower of two runs 
 - This meets the 60 fps laptop target in the benchmark. The benchmark times only the drawing, so it still has to be confirmed in normal use.
 - The views are the fixed benchmark views from step 3, not the new opening view.
 
+## Step 6b: smoke, planets and film exposure (2026-12-28)
+
+Intel Iris Xe at 1920 × 1080, median / 95th percentile. Step 6 was measured with the preview page also drawing; the rows below it were measured with that page paused, so the comparison with step 6 is only approximate.
+
+| | Opening | Close | Far |
+|---|---|---|---|
+| Before (step 6) | 11.85 / 12.39 | 10.58 / 11.10 | 9.29 / 10.11 |
+| After, run 1 | 14.51 / 14.79 | 9.83 / 9.96 | 10.76 / 10.94 |
+| After, run 2 | 16.56 / 16.90 | 9.88 / 10.01 | 10.77 / 11.05 |
+
+- The opening view lands at either about 14.5 or 16.5 ms from run to run. The cause is not known. The slower case is just over the 16.7 ms limit, so version 2's adaptive quality is needed on this chip.
+
+### Optimizations tried
+
+Rule from plan.md: keep a change only if a view gets at least 10% faster.
+
+| Change | Result | Kept? |
+|---|---|---|
+| Extra ring samples only where the ring is thin on screen | Close view 18.5 to 11.8 ms, 36% faster | Yes |
+| Skip rays that pass well outside the smoke, and check both planets at once | Far view 12.0 to 10.7 ms, about 11% faster | Yes |
+| 5 ring samples instead of 9 | Opening view about 5% faster | No |
+| Stop following a ray once the smoke is opaque | Slightly slower | No |
+
+Smoke and planets are checked by eye only; no automated test covers them.
+
 ## How to repeat
 
 Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used.

@@ -76,6 +76,7 @@ A frame at 60 fps has 16.7 ms, so rebuilding while zooming looks affordable. The
 | `src/blackhole.ts` | Connects the shader to Three.js; used by the page, the tests and the benchmark |
 | `src/camera.ts` | Orbit, zoom, touch and the opening move |
 | `src/fullscreen.ts` | Runs one shader over the whole picture; shared by the drawing and glow stages |
+| `src/noise.ts` | Makes the smoke pattern once at startup, as a small image on the GPU |
 | `src/post.ts` | Glow, exposure and color |
 | `src/tune.ts` | Controls for choosing the look, opened with `?tune`; not loaded for visitors |
 | `src/bench.ts` | Records frame times and which GPU was used; opened with `?bench` |
@@ -99,7 +100,7 @@ Each step ends with passing checks and one commit. **Stop** marks a point where 
 3. **Shadow on the GPU**, with a grid as the sky so bending is easy to see. Measure the shadow. Record the first speed on the Intel Iris Xe. **Stop: does it bend correctly, and is the speed on track?**
 4. **Disk.** Use a plain gray checker pattern first to check the shape, as the film team did with colored patches. Then add swirl, rotation and the brighter side, still in grayscale. **Stop: choose the brightness strength.**
 5. **Stars**, generated in the shader and kept as sharp points instead of streaks.
-6. **Camera and film look:** controls, opening move, framing, color, glow, exposure. **Stop: does it look like Gargantua?**
+6. **Camera and film look:** controls, opening move, framing, color, glow, exposure. Added at this checkpoint by the owner: smoke at the edges, irregular glow and solid bodies. **Stop: does it look like Gargantua?**
 7. **Finish and publish:** fallback image, reduced motion, deployment. **Stop: publishing needs Tanay's explicit yes.**
 
 ### Version 2 (day 3, 29 December)
