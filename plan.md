@@ -73,6 +73,7 @@ A frame at 60 fps has 16.7 ms, so rebuilding while zooming looks affordable. The
 | `src/main.ts` | Starts everything and runs the frame loop |
 | `src/physics/ray.ts` | Reference ray calculation on the CPU; the "truth" for tests |
 | `src/shaders/blackhole.frag` | Light bending, disk and stars on the GPU |
+| `src/blackhole.ts` | Connects the shader to Three.js; used by the page, the tests and the benchmark |
 | `src/camera.ts` | Orbit, zoom, touch and the opening move |
 | `src/post.ts` | Glow, exposure and color |
 | `src/bench.ts` | Records frame times and which GPU was used; opened with `?bench` |
@@ -102,7 +103,7 @@ Each step ends with passing checks and one commit. **Stop** marks a point where 
 ### Version 2 (day 3, 29 December)
 
 8. **Baseline.** Record frame times at the opening view, close up (distance 4) and far away (distance 40).
-9. **Table.** Build `table.ts` with tests, switch the shader to it, and compare pictures and speed with version 1.
+9. **Table, only if still worthwhile.** Step 3 measured light bending at about 2.5 ms of a 16.7 ms frame on the Iris Xe, so first check on the phone whether bending is a large part of the frame. If it is, build `table.ts` with tests, switch the shader to it, and compare pictures and speed with version 1.
 10. **Adaptive quality.** Lower the resolution first, then the glow. Avoid flickering between levels.
 11. **Real devices and loading.** Test on the Realme 12x 5G and with a simulated 4G connection.
 12. **Results.** Complete `measurements.md` and publish version 2. **Stop: publishing needs Tanay's explicit yes.**
