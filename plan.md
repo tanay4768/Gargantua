@@ -86,6 +86,7 @@ A frame at 60 fps has 16.7 ms, so rebuilding while zooming looks affordable. The
 | `tests/quality.test.ts` | Adaptive quality on simulated devices |
 | `tests/render.spec.ts` | Measures the shadow in the real picture |
 | `measurements.md` | Every before-and-after result |
+| `README.md`, `docs/` | Introduction for visitors, with pictures from the real page |
 | `.github/workflows/deploy.yml` | Tests, builds and publishes |
 
 Main packages: Three.js 0.188, Vite 8.4, TypeScript 7.1, Vitest 5.1, Playwright 1.66. Playwright will use the Edge browser already on this machine if possible, which avoids downloading another one.
