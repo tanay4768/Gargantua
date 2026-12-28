@@ -79,6 +79,19 @@ Intel Iris Xe at 1920 × 1080, median / 95th percentile. Two runs agreed to with
 - Stars add 1.2 to 2.3 ms per frame. That leaves about 7.6 ms of the 16.7 ms budget for color and glow in the slowest view.
 - In a 900 × 900 picture, the test found 120 bright spots, and the longest was 5 pixels. So bending does not smear stars into streaks.
 
+## Step 6: color, glow and film exposure (2026-12-28)
+
+Intel Iris Xe at 1920 × 1080, median / 95th percentile. The slower of two runs is shown.
+
+| | Opening | Close | Far |
+|---|---|---|---|
+| Before (step 5) | 8.74 / 9.10 | 7.74 / 8.19 | 6.33 / 6.66 |
+| After | 11.85 / 12.39 | 10.58 / 11.10 | 9.29 / 10.11 |
+
+- Color and glow add about 3 ms per frame. About 4 ms of the 16.7 ms budget is left in the slowest view.
+- This meets the 60 fps laptop target in the benchmark. The benchmark times only the drawing, so it still has to be confirmed in normal use.
+- The views are the fixed benchmark views from step 3, not the new opening view.
+
 ## How to repeat
 
 Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used.

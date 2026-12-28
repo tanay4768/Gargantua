@@ -1,7 +1,8 @@
-import { DEFAULT_BEAMING, type BlackHole, type Mode } from './blackhole';
+import type { BlackHole, Mode } from './blackhole';
+import type { Picture } from './post';
 
 /** Controls for choosing the look during development. Only loaded with ?tune; visitors never see it. */
-export function addTuningPanel(hole: BlackHole): void {
+export function addTuningPanel(hole: BlackHole, picture: Picture): void {
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;left:16px;bottom:16px;padding:14px 16px;background:#111d;border:1px solid #555;' +
@@ -33,20 +34,35 @@ export function addTuningPanel(hole: BlackHole): void {
     buttons.append(button);
   }
 
-  const label = document.createElement('label');
-  label.style.cssText = 'display:grid;gap:4px';
-  const text = document.createElement('span');
-  const slider = document.createElement('input');
-  Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.05', value: String(DEFAULT_BEAMING) });
-  const update = (): void => {
-    hole.beaming = Number(slider.value);
-    text.textContent = `Brighter side: ${slider.value} (0 film, 1 physics)`;
+  panel.append(buttons);
+  const addSlider = (
+    name: string,
+    [min, max, step]: [number, number, number],
+    start: number,
+    apply: (value: number) => void,
+  ): void => {
+    const label = document.createElement('label');
+    label.style.cssText = 'display:grid;gap:2px';
+    const text = document.createElement('span');
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.name = name;
+    Object.assign(slider, { min, max, step });
+    slider.value = String(start);
+    const update = (): void => {
+      apply(Number(slider.value));
+      text.textContent = `${name}: ${slider.value}`;
+    };
+    slider.addEventListener('input', update);
+    label.append(text, slider);
+    panel.append(label);
+    update();
   };
-  slider.addEventListener('input', update);
-  label.append(text, slider);
+  addSlider('Brighter side', [0, 1, 0.05], hole.beaming, (v) => (hole.beaming = v));
+  addSlider('Temperature', [2500, 9000, 100], hole.temperature, (v) => (hole.temperature = v));
+  addSlider('Glow', [0, 0.5, 0.01], picture.glow, (v) => (picture.glow = v));
+  addSlider('Exposure', [0.2, 3, 0.05], picture.exposure, (v) => (picture.exposure = v));
 
-  panel.append(buttons, label);
   document.body.append(panel);
   select('disk');
-  update();
 }

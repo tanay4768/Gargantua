@@ -1,7 +1,8 @@
-import { WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Vector2, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { runBench } from './bench';
 import { BlackHole, type Mode } from './blackhole';
-import { createCamera, createControls, placeCamera } from './camera';
+import { createCamera, createControls, createOpeningMove, fitCamera, placeCamera } from './camera';
+import { Picture } from './post';
 
 const query = new URLSearchParams(location.search);
 const renderer = new WebGLRenderer({
@@ -10,6 +11,7 @@ const renderer = new WebGLRenderer({
 });
 document.body.append(renderer.domElement);
 const hole = new BlackHole();
+const picture = new Picture(hole);
 
 /** Disk time per second. At 4, the inner edge takes about 12 seconds to go round. */
 const TIME_SPEED = 4;
@@ -26,7 +28,9 @@ function capture(
   const camera = createCamera(1, fov);
   placeCamera(camera, distance, elevation);
   const target = new WebGLRenderTarget(size, size, { depthBuffer: false });
-  hole.render(renderer, camera, target);
+  picture.glow = 0; // the tests measure sharp edges
+  picture.setSize(size, size);
+  picture.render(renderer, camera, target);
   const pixels = new Uint8Array(size * size * 4);
   renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
   target.dispose();
@@ -39,7 +43,7 @@ if (query.has('bench')) {
   const output = document.createElement('pre');
   output.textContent = 'Measuring…';
   document.body.replaceChildren(output);
-  void runBench(renderer, hole, Number(query.get('scale') ?? 1)).then((result) => {
+  void runBench(renderer, picture, Number(query.get('scale') ?? 1)).then((result) => {
     output.textContent = JSON.stringify(result, null, 2);
   });
 } else if (query.has('capture')) {
@@ -47,17 +51,22 @@ if (query.has('bench')) {
 } else {
   const camera = createCamera();
   const controls = createControls(camera, renderer.domElement);
+  const openingMove = createOpeningMove(camera, controls, renderer.domElement);
+  const drawingSize = new Vector2();
   const resize = (): void => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    camera.aspect = window.innerWidth / window.innerHeight;
+    renderer.getDrawingBufferSize(drawingSize);
+    picture.setSize(drawingSize.x, drawingSize.y);
+    fitCamera(camera, window.innerWidth / window.innerHeight);
   };
   window.addEventListener('resize', resize);
   resize();
-  if (query.has('tune')) void import('./tune').then(({ addTuningPanel }) => addTuningPanel(hole));
+  if (query.has('tune')) void import('./tune').then(({ addTuningPanel }) => addTuningPanel(hole, picture));
   renderer.setAnimationLoop((now) => {
     hole.time = (now / 1000) * TIME_SPEED;
+    openingMove(now / 1000);
     controls.update();
-    hole.render(renderer, camera);
+    picture.render(renderer, camera);
   });
 }

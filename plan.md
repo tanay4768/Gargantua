@@ -59,7 +59,7 @@ A frame at 60 fps has 16.7 ms, so rebuilding while zooming looks affordable. The
 | Mathematics | Step by angle; use symmetry to turn a 3D problem into a 2D one | Steps 2, 3, 9 | Error and step counts |
 | Computer architecture | Trade memory for calculation; keep the table small so it suits the GPU's cache; avoid pixels waiting for their slowest neighbour | Step 9 | Frame time before and after |
 | Optics | Glow spreads from bright areas, as in a real lens; stars get brighter where light is focused | Steps 5, 6 | Side-by-side images |
-| Cinematography | Low camera angle, off-center framing, exposure that keeps detail in the bright disk, slow opening move | Step 6 | Tanay's judgment |
+| Cinematography | Low camera angle, exposure that keeps detail in the bright disk, slow opening move | Step 6 | Tanay's judgment |
 | Software engineering | Tests first, small commits, measured decisions | Every step | Git history |
 
 **Rule for optimizations:** one change at a time, measured before and after. Keep it only if the frame gets at least 10% faster and the picture stays within the limits in section 5. Failed experiments are recorded too.
@@ -75,6 +75,7 @@ A frame at 60 fps has 16.7 ms, so rebuilding while zooming looks affordable. The
 | `src/shaders/blackhole.frag` | Light bending, disk and stars on the GPU |
 | `src/blackhole.ts` | Connects the shader to Three.js; used by the page, the tests and the benchmark |
 | `src/camera.ts` | Orbit, zoom, touch and the opening move |
+| `src/fullscreen.ts` | Runs one shader over the whole picture; shared by the drawing and glow stages |
 | `src/post.ts` | Glow, exposure and color |
 | `src/tune.ts` | Controls for choosing the look, opened with `?tune`; not loaded for visitors |
 | `src/bench.ts` | Records frame times and which GPU was used; opened with `?bench` |

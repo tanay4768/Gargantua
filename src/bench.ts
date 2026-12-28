@@ -1,6 +1,6 @@
 import { WebGLRenderTarget, type WebGLRenderer } from 'three';
-import type { BlackHole } from './blackhole';
 import { createCamera, placeCamera } from './camera';
+import type { Picture } from './post';
 
 const WIDTH = 1920;
 const HEIGHT = 1080;
@@ -33,7 +33,7 @@ export function gpuName(renderer: WebGLRenderer): string {
  */
 export async function runBench(
   renderer: WebGLRenderer,
-  hole: BlackHole,
+  picture: Picture,
   scale = 1,
   samples = 40,
   framesPerSample = 8,
@@ -41,11 +41,12 @@ export async function runBench(
   const width = WIDTH * scale;
   const height = HEIGHT * scale;
   const target = new WebGLRenderTarget(width, height, { depthBuffer: false });
+  picture.setSize(width, height);
   const camera = createCamera(WIDTH / HEIGHT);
   const pixel = new Uint8Array(4);
   const draw = (frames: number): number => {
     const start = performance.now();
-    for (let i = 0; i < frames; i++) hole.render(renderer, camera, target);
+    for (let i = 0; i < frames; i++) picture.render(renderer, camera, target);
     renderer.readRenderTargetPixels(target, 0, 0, 1, 1, pixel);
     return (performance.now() - start) / frames;
   };

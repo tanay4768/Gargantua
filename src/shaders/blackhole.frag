@@ -11,7 +11,7 @@ uniform vec2 uViewScale; // tangent of half the field of view, horizontal and ve
 uniform int uMode;
 uniform float uTime; // in units of light crossing one horizon radius
 uniform float uBeaming; // 0 = film look, 1 = full physics
-uniform float uExposure;
+uniform float uPeakTemperature; // hottest part of the disk, in kelvin
 
 const int MODE_GRID = 0; // bent sky grid only
 const int MODE_CHECKER = 1; // grid plus a checkered disk
@@ -96,6 +96,20 @@ float skyGrid(vec3 dir, float pixel) {
   return mix(halfOfSky, 0.8, line);
 }
 
+// --- Color --------------------------------------------------------------
+
+// Screen color of something glowing at this temperature, always at the same brightness.
+// Calculated from Planck's law and the standard model of human color vision.
+vec3 glowColor(float kelvin) {
+  float x = 10000.0 / clamp(kelvin, 1500.0, 20000.0);
+  if (x > 4.0) return mix(vec3(2.040, 0.778, 0.138), vec3(3.156, 0.460, 0.0), (x - 4.0) / 2.667);
+  if (x > 2.857) return mix(vec3(1.551, 0.896, 0.404), vec3(2.040, 0.778, 0.138), (x - 2.857) / 1.143);
+  if (x > 2.222) return mix(vec3(1.293, 0.948, 0.651), vec3(1.551, 0.896, 0.404), (x - 2.222) / 0.635);
+  if (x > 1.538) return mix(vec3(1.040, 0.985, 1.033), vec3(1.293, 0.948, 0.651), (x - 1.538) / 0.684);
+  if (x > 1.0) return mix(vec3(0.872, 0.995, 1.429), vec3(1.040, 0.985, 1.033), (x - 1.0) / 0.538);
+  return mix(vec3(0.750, 0.989, 1.842), vec3(0.872, 0.995, 1.429), (x - 0.5) / 0.5);
+}
+
 // --- Disk ---------------------------------------------------------------
 
 float hash(ivec2 cell, int seed) {
@@ -158,8 +172,8 @@ float frequencyShift(float r, float r0, float sweep) {
   return sqrt(1.0 - 1.5 / r) / (sqrt(1.0 - 1.0 / r0) * (1.0 - orbitRate(r) * sweep));
 }
 
-// Returns gray light in x and how much it hides what is behind it in y.
-vec2 diskSurface(float r, float azimuth, float pixel, float shift) {
+// Returns the light in rgb and how much it hides what is behind it in a.
+vec4 diskSurface(float r, float azimuth, float pixel, float shift) {
   // Heat of a thin disk: zero at the inner edge, brightest at r = 4.08, fading outward.
   float heat = (1.0 - sqrt(DISK_INNER / r)) / (r * r * r) / 0.0020982;
   float gas = smoothstep(0.25, 0.75, swirl(r, azimuth, pixel));
@@ -167,7 +181,10 @@ vec2 diskSurface(float r, float azimuth, float pixel, float shift) {
                (1.0 - smoothstep(DISK_OUTER * 0.6, DISK_OUTER, r));
   float light = heat * mix(0.25, 1.6, gas) * pow(shift, 4.0 * uBeaming);
   float cover = edge * mix(0.45, 0.97, gas);
-  return vec2(light * cover, cover);
+  // Heat follows temperature to the 4th power. Light from gas coming toward us is also shifted
+  // toward blue, exactly as if that gas were hotter.
+  float kelvin = uPeakTemperature * pow(max(heat, 1e-4), 0.25) * pow(shift, uBeaming);
+  return vec4(glowColor(kelvin) * light * cover, cover);
 }
 
 // Plain squares for checking the shape. The underside of the disk is darker.
@@ -182,7 +199,7 @@ float checker(float r, float azimuth, bool fromAbove) {
 
 // One layer of stars: the sky is a cube, each face is cut into cells, and a cell may hold one star.
 // `face` is the position on the cube face; dx and dy are how it changes from pixel to pixel.
-float starLayer(vec2 face, vec2 dx, vec2 dy, int side, float cells, float chance, float strength,
+vec3 starLayer(vec2 face, vec2 dx, vec2 dy, int side, float cells, float chance, float strength,
                 float focus) {
   vec2 p = (face * 0.5 + 0.5) * cells;
   dx *= 0.5 * cells;
@@ -194,7 +211,7 @@ float starLayer(vec2 face, vec2 dx, vec2 dy, int side, float cells, float chance
   // Bending cannot add light to an evenly lit sky, so this must equal the light of the unbent
   // stars: 0.52 is the mean brightness (0.06 + 1/8) times the area of one spot (0.9 * PI pixels).
   float area = dx.x * dy.y - dx.y * dy.x;
-  float average = 0.52 * strength * chance * abs(area) * focus;
+  vec3 average = vec3(0.52 * strength * chance * abs(area) * focus);
   float coverage = max(length(dx), length(dy));
   float single = 1.0 - smoothstep(0.10, 0.20, coverage);
   if (single <= 0.0 || hash(cell, seed) > chance) return average * (1.0 - single);
@@ -203,18 +220,19 @@ float starLayer(vec2 face, vec2 dx, vec2 dy, int side, float cells, float chance
   vec2 star = vec2(cell) + 0.3 + 0.4 * vec2(hash(cell, seed + 1), hash(cell, seed + 2));
   // Undo the bending to get the distance to the star in screen pixels. This keeps it round.
   vec2 d = star - p;
-  if (abs(area) < 1e-12) return 0.0;
+  if (abs(area) < 1e-12) return vec3(0.0);
   vec2 onScreen = vec2(d.x * dy.y - d.y * dy.x, d.y * dx.x - d.x * dx.y) / area;
   float spot = exp(-dot(onScreen, onScreen) / 0.9);
 
   // A few bright stars and many faint ones.
   float brightness = strength * (0.06 + pow(hash(cell, seed + 3), 7.0));
   // Limit the focus so one star near the ring cannot outshine the whole picture.
-  return mix(average, brightness * spot * min(focus, 12.0), single);
+  vec3 color = glowColor(mix(3000.0, 12000.0, hash(cell, seed + 4)));
+  return mix(average, color * brightness * spot * min(focus, 12.0), single);
 }
 
 // Takes the sky direction, how it changes per pixel, and how much gravity focuses the light.
-float stars(vec3 dir, vec3 ddx, vec3 ddy, float focus) {
+vec3 stars(vec3 dir, vec3 ddx, vec3 ddy, float focus) {
   vec3 size = abs(dir);
   int axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2);
   float depth = dir[axis];
@@ -274,26 +292,26 @@ float azimuthAt(Ray ray, int i) {
 }
 
 // Adds up the light from each time the ray passes through the disk, nearest first.
-// Returns the light in x and how much of the sky behind still shows in y.
-vec2 diskLight(Ray ray, vec3 pixel) {
+// Returns the light in rgb and how much of the sky behind still shows in a.
+vec4 diskLight(Ray ray, vec3 pixel) {
   float r0 = length(uCameraPos);
   // Which way the light travels compared with the disk's rotation about the y axis.
   float sweep = -ray.impact * cross(ray.outward, ray.sideways).y;
-  float light = 0.0;
+  vec3 light = vec3(0.0);
   float through = 1.0; // how much of what lies behind is still visible
   for (int i = 0; i < 3; i++) {
     if (!ray.hit[i]) continue;
     float r = ray.hitR[i];
-    vec2 surface = diskSurface(r, azimuthAt(ray, i), pixel[i], frequencyShift(r, r0, sweep));
-    light += through * surface.x;
-    through *= 1.0 - surface.y;
+    // Every half turn makes the ring about 23 times thinner. Past a full turn it is far thinner
+    // than a pixel and would show up as scattered dots, so fade it out.
+    float turned = ray.crossing + float(i) * PI;
+    float visible = 1.0 - smoothstep(2.15 * PI, 2.5 * PI, turned);
+    vec4 surface = diskSurface(r, azimuthAt(ray, i), pixel[i], frequencyShift(r, r0, sweep));
+    surface *= visible;
+    light += through * surface.rgb;
+    through *= 1.0 - surface.a;
   }
-  return vec2(light, through);
-}
-
-// Bright areas level off smoothly, like film, then convert to screen brightness.
-float develop(float light) {
-  return pow(1.0 - exp(-light * uExposure), 1.0 / 2.2);
+  return vec4(light, through);
 }
 
 vec3 skyDirection(Ray ray) {
@@ -338,35 +356,39 @@ void main() {
   vec3 skyDy = dFdy(sky);
   float unbentPatch = length(cross(dFdx(ray.direction), dFdy(ray.direction)));
   float focus = unbentPatch / max(length(cross(skyDx, skyDy)), 1e-12);
-  float starlight = 0.0;
+  vec3 starlight = vec3(0.0);
   if (ray.angle >= 0.0 && (uMode == MODE_DISK || uMode == MODE_STARS)) {
     starlight = stars(sky, skyDx, skyDy, focus);
   }
 
-  float gray;
+  // The disk and stars leave here as raw light; src/post.ts adds the glow and develops the picture.
+  // The test views are finished gray levels.
+  vec3 color;
   if (uMode == MODE_DISK) {
     // The innermost ring is thinner than a pixel, so take more samples there and only there.
     bool nearRing = abs(ray.impact - 2.61) < 0.05 + impactPixel;
     if (nearRing) {
-      vec2 sum = vec2(0.0);
-      for (int y = 0; y < 3; y++) {
-        for (int x = 0; x < 3; x++) {
-          vec2 offset = (vec2(x, y) - 1.0) / 3.0;
-          sum += diskLight(followRay(vScreen + offset.x * dx + offset.y * dy), pixel);
-        }
+      vec4 sum = vec4(0.0);
+      // Across the ring the picture changes fast; along it, hardly at all. So put all nine
+      // samples in a line across it.
+      vec2 slope = vec2(dFdx(ray.impact), dFdy(ray.impact));
+      slope /= max(length(slope), 1e-9);
+      vec2 across = slope.x * dx + slope.y * dy;
+      for (int i = 0; i < 9; i++) {
+        sum += diskLight(followRay(vScreen + across * (float(i) - 4.0) / 9.0), pixel);
       }
       sum /= 9.0;
-      gray = develop(sum.x + sum.y * starlight);
+      color = sum.rgb + sum.a * starlight;
     } else {
-      vec2 disk = diskLight(ray, pixel);
-      gray = develop(disk.x + disk.y * starlight);
+      vec4 disk = diskLight(ray, pixel);
+      color = disk.rgb + disk.a * starlight;
     }
   } else if (uMode == MODE_STARS) {
-    gray = develop(starlight);
+    color = starlight;
   } else if (uMode == MODE_RADIUS) {
-    gray = radiusView(ray);
+    color = vec3(radiusView(ray));
   } else {
-    gray = shapeView(ray);
+    color = vec3(shapeView(ray));
   }
-  outColor = vec4(vec3(gray), 1.0);
+  outColor = vec4(color, 1.0);
 }
