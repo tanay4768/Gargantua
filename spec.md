@@ -40,7 +40,7 @@ Distances are measured in `rs`, the radius of the event horizon (the point of no
 | Departure | Reason |
 |---|---|
 | Brightness difference is reduced by a strength setting from 0 (film) to 1 (physics); 0.8 chosen on 2026-12-28 | At full strength the side moving away can be more than 10 times dimmer; 0.8 keeps it easy to see |
-| Colors are calculated from temperature, but the hottest part is set to 6,000 K | Gives the pinkish white of the owner's film references; gas around a real, feeding black hole is far hotter and would look blue-white |
+| Colors are calculated from temperature, but the hottest part is set to 4,800 K | Chosen by the owner on 2026-12-28; gas around a real, feeding black hole is far hotter and would look blue-white |
 | Rings from light that circles more than about once are faded out | They are far thinner than a pixel and showed up as scattered dots |
 | Glow is added after rendering | Imitates a camera lens |
 | The smoke is a moving pattern shaped to look turbulent, not simulated gas | A full gas simulation is far too slow |
@@ -71,8 +71,9 @@ We measure instead of guessing, because browsers reveal little about the hardwar
 
 1. Start at a moderate internal resolution, lower on small screens
 2. Measure the time between frames
-3. If it stays too slow, lower the resolution first, then the glow quality
-4. If there is clear headroom, raise quality again, slowly enough that it does not flicker between levels
+3. If it stays too slow, lower the resolution. The glow has a fixed maximum size, so it needs no levels of its own
+4. If there is clear headroom, raise quality again, slowly enough that it does not flicker between levels. Each failed try doubles the wait before the next
+5. Insist on 60 fps while the picture is still sharp. Below 60% of 1080p per side, accept 30 fps rather than blur it further
 
 **Connection speed:** the quality level does not depend on it. We keep the total download under 500 KB compressed so that every connection works. This narrows the original intent, which listed connection as something to adapt to.
 

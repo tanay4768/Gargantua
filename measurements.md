@@ -117,6 +117,29 @@ Rule from plan.md: keep a change only if a view gets at least 10% faster.
 
 Smoke and planets are checked by eye only; no automated test covers them.
 
+## Step 10: adaptive quality (2026-12-28)
+
+The real page in headless Edge on Intel Iris Xe, opening view, 15 to 30 seconds per size. Browser frame rate, not the off-screen timer used above. Look: 4,800 K, smoke 0.25, glow 0.33, exposure 1.95.
+
+| Screen | Resolution it settles at | Frame rate |
+|---|---|---|
+| 1920 x 1080 | Moves between 100% and 85% | About 60 to 65 at 100%, 80 at 85% |
+| 2560 x 1440 | 60% or 72% | About 75 at 60%, 60 at 72% |
+| 3840 x 2160 | 35%, with short tries at 42% | 54 to 61 |
+
+Two changes made 4K faster:
+
+| Change | 4K frame rate |
+|---|---|
+| Before, at 50% resolution | About 39 |
+| Cap the glow at half of 1080p per side | About 43 |
+| Insist on 60 fps until the picture is down to 60% of 1080p, not 60% of the screen | About 54 to 61, at 35% |
+
+- The cap also keeps the glow equally wide on all large screens. Before, it was narrower at 4K.
+- 1080p is a borderline case on this chip, so it switches a few times in the first half minute. Longer runs were only simulated.
+- Stars are a fixed number of pixels wide, so they look slightly larger at lower resolutions.
+- The starting resolution for touch screens is a guess until the phone is tested.
+
 ## How to repeat
 
-Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used.
+Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used. For the live frame rate and resolution, open `?tune`.

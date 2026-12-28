@@ -1,8 +1,14 @@
 import type { BlackHole, Mode } from './blackhole';
 import type { Picture } from './post';
 
-/** Controls for choosing the look during development. Only loaded with ?tune; visitors never see it. */
-export function addTuningPanel(hole: BlackHole, picture: Picture): void {
+/**
+ * Controls for choosing the look during development. Only loaded with ?tune; visitors never see it.
+ * Returns a function that shows the speed; call it once per frame.
+ */
+export function addTuningPanel(
+  hole: BlackHole,
+  picture: Picture,
+): (ms: number, scale: number) => void {
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;left:16px;bottom:16px;padding:14px 16px;background:#111d;border:1px solid #555;' +
@@ -64,6 +70,19 @@ export function addTuningPanel(hole: BlackHole, picture: Picture): void {
   addSlider('Glow', [0, 0.5, 0.01], picture.glow, (v) => (picture.glow = v));
   addSlider('Exposure', [0.2, 3, 0.05], picture.exposure, (v) => (picture.exposure = v));
 
+  const speed = document.createElement('output');
+  panel.append(speed);
   document.body.append(panel);
   select('disk');
+
+  let frames = 0;
+  let elapsed = 0;
+  return (ms, scale) => {
+    frames++;
+    elapsed += ms;
+    if (elapsed < 500) return;
+    speed.textContent = `${Math.round((frames * 1000) / elapsed)} fps at ${Math.round(scale * 100)}% resolution`;
+    frames = 0;
+    elapsed = 0;
+  };
 }

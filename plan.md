@@ -83,6 +83,7 @@ A frame at 60 fps has 16.7 ms, so rebuilding while zooming looks affordable. The
 | `src/physics/table.ts` | Version 2: builds the table |
 | `src/quality.ts` | Version 2: adapts quality to measured speed |
 | `tests/ray.test.ts`, `tests/table.test.ts` | Physics tests |
+| `tests/quality.test.ts` | Adaptive quality on simulated devices |
 | `tests/render.spec.ts` | Measures the shadow in the real picture |
 | `measurements.md` | Every before-and-after result |
 | `.github/workflows/deploy.yml` | Tests, builds and publishes |
@@ -107,7 +108,7 @@ Each step ends with passing checks and one commit. **Stop** marks a point where 
 
 8. **Baseline.** Record frame times at the opening view, close up (distance 4) and far away (distance 40).
 9. **Table, only if still worthwhile.** Step 3 measured light bending at about 2.5 ms of a 16.7 ms frame on the Iris Xe, so first check on the phone whether bending is a large part of the frame. If it is, build `table.ts` with tests, switch the shader to it, and compare pictures and speed with version 1.
-10. **Adaptive quality.** Lower the resolution first, then the glow. Avoid flickering between levels.
+10. **Adaptive quality.** Lower the resolution. Avoid flickering between levels. Done on 28 December, before steps 7 to 9, because the smoke left no spare time per frame.
 11. **Real devices and loading.** Test on the Realme 12x 5G and with a simulated 4G connection.
 12. **Results.** Complete `measurements.md` and publish version 2. **Stop: publishing needs Tanay's explicit yes.**
 

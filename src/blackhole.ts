@@ -33,9 +33,9 @@ export class BlackHole {
    */
   beaming = 0.8;
   /** Hottest part of the disk, in kelvin. It sets the color, not the brightness. */
-  temperature = 6000;
+  temperature = 4800;
   /** 0 is a tidy disk, 1 is torn into smoke toward the outer edge. */
-  smoke = 1;
+  smoke = 0.25;
 
   private noise: Texture | undefined;
 

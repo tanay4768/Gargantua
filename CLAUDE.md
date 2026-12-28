@@ -5,7 +5,7 @@ A real-time, non-spinning black hole in the browser. Read `intent.md`, `spec.md`
 ## Commands
 
 - `npm run dev`: start the local site
-- `npm test`: physics tests
+- `npm test`: physics and adaptive quality tests
 - `npm run test:render`: measure the real picture in Edge
 - `npm run build`: type check and build
 

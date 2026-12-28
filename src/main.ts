@@ -3,6 +3,7 @@ import { runBench } from './bench';
 import { BlackHole, type Mode } from './blackhole';
 import { createCamera, createControls, createOpeningMove, fitCamera, placeCamera } from './camera';
 import { Picture } from './post';
+import { AdaptiveQuality, detailLimit, startScale } from './quality';
 
 const query = new URLSearchParams(location.search);
 const renderer = new WebGLRenderer({
@@ -53,17 +54,29 @@ if (query.has('bench')) {
   const controls = createControls(camera, renderer.domElement);
   const openingMove = createOpeningMove(camera, controls, renderer.domElement);
   const drawingSize = new Vector2();
+  let quality: AdaptiveQuality | undefined;
   const resize = (): void => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.getDrawingBufferSize(drawingSize);
-    picture.setSize(drawingSize.x, drawingSize.y);
+    const pixels = drawingSize.x * drawingSize.y;
+    quality ??= new AdaptiveQuality(startScale(pixels, matchMedia('(pointer: coarse)').matches));
+    quality.detailLimit = detailLimit(pixels);
+    picture.setSize(drawingSize.x, drawingSize.y, quality.scale);
     fitCamera(camera, window.innerWidth / window.innerHeight);
   };
   window.addEventListener('resize', resize);
   resize();
-  if (query.has('tune')) void import('./tune').then(({ addTuningPanel }) => addTuningPanel(hole, picture));
+  let showSpeed: ((ms: number, scale: number) => void) | undefined;
+  if (query.has('tune')) {
+    void import('./tune').then(({ addTuningPanel }) => (showSpeed = addTuningPanel(hole, picture)));
+  }
+  let last = 0;
   renderer.setAnimationLoop((now) => {
+    const ms = now - last;
+    last = now;
+    if (quality!.frame(ms)) picture.setSize(drawingSize.x, drawingSize.y, quality!.scale);
+    showSpeed?.(ms, quality!.scale);
     hole.time = (now / 1000) * TIME_SPEED;
     openingMove(now / 1000);
     controls.update();

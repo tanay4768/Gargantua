@@ -13,6 +13,11 @@ import { FullscreenPass } from './fullscreen';
 
 /** Each level is half the size of the one before, so its blur reaches twice as far. */
 const LEVELS = 7;
+/**
+ * Most pixels in the first glow level: half of 1080p per side. On larger screens this saves time
+ * and keeps the glow as wide, compared with the picture, as it is at 1080p.
+ */
+const GLOW_PIXELS = 960 * 540;
 /** Sum of all level weights: 1 + 1.25 + 1.25^2 + ... Dividing by it means glow adds no light. */
 const GLOW_TOTAL = (1.25 ** LEVELS - 1) / 0.25;
 
@@ -81,8 +86,8 @@ void main() {
 /** Turns raw light into the finished picture: lens glow, exposure and film response. */
 export class Picture {
   /** Share of the light that the lens scatters, from 0 to 1. */
-  glow = 0.36;
-  exposure = 1.9;
+  glow = 0.33;
+  exposure = 1.95;
 
   private readonly size = new Vector2();
   private readonly scene = lightTarget();
@@ -101,12 +106,17 @@ export class Picture {
 
   constructor(private readonly hole: BlackHole) {}
 
-  setSize(width: number, height: number): void {
+  /**
+   * @param scale share of the full resolution to draw the scene at. Only sharpness depends on it:
+   * the glow is sized from the full resolution, so its width on screen never changes.
+   */
+  setSize(width: number, height: number, scale = 1): void {
+    this.scene.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     if (this.size.x === width && this.size.y === height) return;
     this.size.set(width, height);
-    this.scene.setSize(width, height);
+    const first = Math.max(2, Math.sqrt((width * height) / GLOW_PIXELS));
     this.levels.forEach((level, i) => {
-      const shrunk = 2 ** (i + 1);
+      const shrunk = first * 2 ** i;
       level.setSize(Math.max(1, width / shrunk) | 0, Math.max(1, height / shrunk) | 0);
     });
   }
