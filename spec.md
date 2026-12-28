@@ -39,7 +39,7 @@ Distances are measured in `rs`, the radius of the event horizon (the point of no
 
 | Departure | Reason |
 |---|---|
-| Brightness difference is reduced by a strength setting from 0 (film) to 1 (physics); starting value 0.4 | At full strength the far-moving side goes nearly dark |
+| Brightness difference is reduced by a strength setting from 0 (film) to 1 (physics); 0.8 chosen on 2026-12-28 | At full strength the side moving away can be more than 10 times dimmer; 0.8 keeps it easy to see |
 | Warm colors are chosen, not calculated from temperature | Matches the film's feel |
 | Glow is added after rendering | Imitates a camera lens |
 | The disk is thin, with generated swirl detail | A full gas simulation is far too slow |

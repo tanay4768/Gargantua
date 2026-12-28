@@ -91,3 +91,49 @@ test('disk is hit at the same places as in the reference', async ({ page }) => {
     expect(worst).toBeLessThan(0.06);
   }
 });
+
+test('stars stay round points however much the light is bent', async ({ page }) => {
+  const size = 900;
+  await page.goto('/?capture');
+  await page.waitForFunction(() => 'capture' in window);
+  const gray = await page.evaluate(
+    (s) => (window as unknown as { capture: Capture }).capture('stars', 15, 8, 50, s),
+    size,
+  );
+
+  // Group touching bright pixels into spots and measure how long each one is.
+  const seen = new Uint8Array(size * size);
+  const lengths: number[] = [];
+  for (let start = 0; start < gray.length; start++) {
+    if (seen[start] || gray[start]! < 90) continue;
+    const stack = [start];
+    seen[start] = 1;
+    let [left, right, low, high] = [size, 0, size, 0];
+    while (stack.length > 0) {
+      const at = stack.pop()!;
+      const x = at % size;
+      const y = Math.floor(at / size);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const next = (y + dy) * size + x + dx;
+        if (x + dx < 0 || x + dx >= size || y + dy < 0 || y + dy >= size) continue;
+        if (seen[next] || gray[next]! < 90) continue;
+        seen[next] = 1;
+        stack.push(next);
+      }
+    }
+    lengths.push(Math.max(right - left, high - low) + 1);
+  }
+  lengths.sort((a, b) => a - b);
+  const longest = lengths.at(-1)!;
+  console.log(`stars: ${lengths.length} spots, longest ${longest} px`);
+  expect(lengths.length).toBeGreaterThan(100);
+  expect(longest).toBeLessThanOrEqual(8);
+
+  // No light comes from inside the shadow.
+  const mid = size / 2;
+  expect(gray[mid * size + mid]).toBe(0);
+});

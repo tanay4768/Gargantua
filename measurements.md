@@ -67,6 +67,18 @@ The place where each ray first hits the disk, compared with `ray.ts` for 6,400 r
 
 The picture stores this distance in steps of about 0.04, so most of the error is rounding.
 
+## Step 5: stars (2026-12-28)
+
+Intel Iris Xe at 1920 × 1080, median / 95th percentile. Two runs agreed to within 0.05 ms; the second is shown.
+
+| | Opening | Close | Far |
+|---|---|---|---|
+| Before (step 4) | 6.42 / 6.84 | 6.50 / 6.75 | 4.23 / 4.51 |
+| After | 8.74 / 9.10 | 7.74 / 8.19 | 6.33 / 6.66 |
+
+- Stars add 1.2 to 2.3 ms per frame. That leaves about 7.6 ms of the 16.7 ms budget for color and glow in the slowest view.
+- In a 900 × 900 picture, the test found 120 bright spots, and the longest was 5 pixels. So bending does not smear stars into streaks.
+
 ## How to repeat
 
 Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used.

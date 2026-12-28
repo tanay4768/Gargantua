@@ -1,4 +1,4 @@
-import type { BlackHole, Mode } from './blackhole';
+import { DEFAULT_BEAMING, type BlackHole, type Mode } from './blackhole';
 
 /** Controls for choosing the look during development. Only loaded with ?tune; visitors never see it. */
 export function addTuningPanel(hole: BlackHole): void {
@@ -12,7 +12,8 @@ export function addTuningPanel(hole: BlackHole): void {
   const choices: [Mode, string][] = [
     ['grid', 'Bent sky'],
     ['checker', 'Shape check'],
-    ['disk', 'Disk'],
+    ['stars', 'Stars'],
+    ['disk', 'Full'],
   ];
   const select = (mode: Mode): void => {
     hole.mode = mode;
@@ -36,7 +37,7 @@ export function addTuningPanel(hole: BlackHole): void {
   label.style.cssText = 'display:grid;gap:4px';
   const text = document.createElement('span');
   const slider = document.createElement('input');
-  Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.05', value: '0.4' });
+  Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.05', value: String(DEFAULT_BEAMING) });
   const update = (): void => {
     hole.beaming = Number(slider.value);
     text.textContent = `Brighter side: ${slider.value} (0 film, 1 physics)`;

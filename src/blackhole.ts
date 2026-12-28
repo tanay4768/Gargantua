@@ -22,8 +22,11 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
+/** Chosen by the owner at the step 4 checkpoint. */
+export const DEFAULT_BEAMING = 0.8;
+
 /** Must match the MODE_ constants in blackhole.frag. */
-export const MODES = { grid: 0, checker: 1, disk: 2, radius: 3 } as const;
+export const MODES = { grid: 0, checker: 1, disk: 2, radius: 3, stars: 4 } as const;
 export type Mode = keyof typeof MODES;
 
 /** The black hole picture: one shader that covers the whole screen. */
@@ -40,7 +43,7 @@ export class BlackHole {
       uViewScale: { value: new Vector2() },
       uMode: { value: MODES.disk as number },
       uTime: { value: 0 },
-      uBeaming: { value: 0.4 },
+      uBeaming: { value: DEFAULT_BEAMING },
       uExposure: { value: 0.9 },
     },
   });

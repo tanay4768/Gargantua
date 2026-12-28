@@ -17,6 +17,7 @@ const int MODE_GRID = 0; // bent sky grid only
 const int MODE_CHECKER = 1; // grid plus a checkered disk
 const int MODE_DISK = 2; // the real disk
 const int MODE_RADIUS = 3; // for tests: gray level gives the distance where the disk is hit
+const int MODE_STARS = 4; // bent stars without the disk
 
 const float DISK_INNER = 3.0;
 const float DISK_OUTER = 12.0;
@@ -177,6 +178,57 @@ float checker(float r, float azimuth, bool fromAbove) {
   return fromAbove ? mix(0.55, 0.95, square) : mix(0.2, 0.42, square);
 }
 
+// --- Stars --------------------------------------------------------------
+
+// One layer of stars: the sky is a cube, each face is cut into cells, and a cell may hold one star.
+// `face` is the position on the cube face; dx and dy are how it changes from pixel to pixel.
+float starLayer(vec2 face, vec2 dx, vec2 dy, int side, float cells, float chance, float strength,
+                float focus) {
+  vec2 p = (face * 0.5 + 0.5) * cells;
+  dx *= 0.5 * cells;
+  dy *= 0.5 * cells;
+  ivec2 cell = ivec2(floor(p));
+  int seed = 101 * side + int(cells);
+
+  // Where a pixel covers a good part of a cell, single stars cannot be drawn: use their average.
+  // Bending cannot add light to an evenly lit sky, so this must equal the light of the unbent
+  // stars: 0.52 is the mean brightness (0.06 + 1/8) times the area of one spot (0.9 * PI pixels).
+  float area = dx.x * dy.y - dx.y * dy.x;
+  float average = 0.52 * strength * chance * abs(area) * focus;
+  float coverage = max(length(dx), length(dy));
+  float single = 1.0 - smoothstep(0.10, 0.20, coverage);
+  if (single <= 0.0 || hash(cell, seed) > chance) return average * (1.0 - single);
+
+  // Stars keep away from cell edges so their light never crosses into the next cell.
+  vec2 star = vec2(cell) + 0.3 + 0.4 * vec2(hash(cell, seed + 1), hash(cell, seed + 2));
+  // Undo the bending to get the distance to the star in screen pixels. This keeps it round.
+  vec2 d = star - p;
+  if (abs(area) < 1e-12) return 0.0;
+  vec2 onScreen = vec2(d.x * dy.y - d.y * dy.x, d.y * dx.x - d.x * dx.y) / area;
+  float spot = exp(-dot(onScreen, onScreen) / 0.9);
+
+  // A few bright stars and many faint ones.
+  float brightness = strength * (0.06 + pow(hash(cell, seed + 3), 7.0));
+  // Limit the focus so one star near the ring cannot outshine the whole picture.
+  return mix(average, brightness * spot * min(focus, 12.0), single);
+}
+
+// Takes the sky direction, how it changes per pixel, and how much gravity focuses the light.
+float stars(vec3 dir, vec3 ddx, vec3 ddy, float focus) {
+  vec3 size = abs(dir);
+  int axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2);
+  float depth = dir[axis];
+  int side = axis * 2 + (depth > 0.0 ? 1 : 0);
+  int a = (axis + 1) % 3;
+  int b = (axis + 2) % 3;
+  vec2 face = vec2(dir[a], dir[b]) / depth;
+  vec2 dx = (vec2(ddx[a], ddx[b]) - face * ddx[axis]) / depth;
+  vec2 dy = (vec2(ddy[a], ddy[b]) - face * ddy[axis]) / depth;
+  return starLayer(face, dx, dy, side, 14.0, 0.30, 9.0, focus) +
+         starLayer(face, dx, dy, side, 37.0, 0.35, 2.5, focus) +
+         starLayer(face, dx, dy, side, 83.0, 0.40, 0.9, focus);
+}
+
 struct Ray {
   float angle; // where it leaves for the sky, or -1.0 if it falls in
   float crossing; // angle of the first disk plane crossing
@@ -222,7 +274,8 @@ float azimuthAt(Ray ray, int i) {
 }
 
 // Adds up the light from each time the ray passes through the disk, nearest first.
-float diskLight(Ray ray, vec3 pixel) {
+// Returns the light in x and how much of the sky behind still shows in y.
+vec2 diskLight(Ray ray, vec3 pixel) {
   float r0 = length(uCameraPos);
   // Which way the light travels compared with the disk's rotation about the y axis.
   float sweep = -ray.impact * cross(ray.outward, ray.sideways).y;
@@ -235,7 +288,7 @@ float diskLight(Ray ray, vec3 pixel) {
     light += through * surface.x;
     through *= 1.0 - surface.y;
   }
-  return light;
+  return vec2(light, through);
 }
 
 // Bright areas level off smoothly, like film, then convert to screen brightness.
@@ -243,11 +296,15 @@ float develop(float light) {
   return pow(1.0 - exp(-light * uExposure), 1.0 / 2.2);
 }
 
+vec3 skyDirection(Ray ray) {
+  if (ray.angle < 0.0) return ray.direction;
+  return cos(ray.angle) * ray.outward + sin(ray.angle) * ray.sideways;
+}
+
 // The bent sky, with a checkered disk in front in MODE_CHECKER.
 float shapeView(Ray ray) {
   bool captured = ray.angle < 0.0;
-  vec3 sky = captured ? ray.direction
-                      : cos(ray.angle) * ray.outward + sin(ray.angle) * ray.sideways;
+  vec3 sky = skyDirection(ray);
   float pixel = length(fwidth(sky)) * 0.5;
   float shade = captured ? 0.0 : skyGrid(sky, pixel);
   if (uMode == MODE_CHECKER) {
@@ -274,22 +331,38 @@ void main() {
   vec2 dy = dFdy(vScreen);
   float impactPixel = fwidth(ray.impact);
 
+  // Gravity spreads or squeezes the patch of sky behind each pixel. A star's light is focused
+  // by the ratio of the unbent patch to the bent one.
+  vec3 sky = skyDirection(ray);
+  vec3 skyDx = dFdx(sky);
+  vec3 skyDy = dFdy(sky);
+  float unbentPatch = length(cross(dFdx(ray.direction), dFdy(ray.direction)));
+  float focus = unbentPatch / max(length(cross(skyDx, skyDy)), 1e-12);
+  float starlight = 0.0;
+  if (ray.angle >= 0.0 && (uMode == MODE_DISK || uMode == MODE_STARS)) {
+    starlight = stars(sky, skyDx, skyDy, focus);
+  }
+
   float gray;
   if (uMode == MODE_DISK) {
     // The innermost ring is thinner than a pixel, so take more samples there and only there.
     bool nearRing = abs(ray.impact - 2.61) < 0.05 + impactPixel;
     if (nearRing) {
-      float sum = 0.0;
+      vec2 sum = vec2(0.0);
       for (int y = 0; y < 3; y++) {
         for (int x = 0; x < 3; x++) {
           vec2 offset = (vec2(x, y) - 1.0) / 3.0;
           sum += diskLight(followRay(vScreen + offset.x * dx + offset.y * dy), pixel);
         }
       }
-      gray = develop(sum / 9.0);
+      sum /= 9.0;
+      gray = develop(sum.x + sum.y * starlight);
     } else {
-      gray = develop(diskLight(ray, pixel));
+      vec2 disk = diskLight(ray, pixel);
+      gray = develop(disk.x + disk.y * starlight);
     }
+  } else if (uMode == MODE_STARS) {
+    gray = develop(starlight);
   } else if (uMode == MODE_RADIUS) {
     gray = radiusView(ray);
   } else {
