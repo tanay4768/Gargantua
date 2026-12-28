@@ -76,6 +76,7 @@ A frame at 60 fps has 16.7 ms, so rebuilding while zooming looks affordable. The
 | `src/blackhole.ts` | Connects the shader to Three.js; used by the page, the tests and the benchmark |
 | `src/camera.ts` | Orbit, zoom, touch and the opening move |
 | `src/post.ts` | Glow, exposure and color |
+| `src/tune.ts` | Controls for choosing the look, opened with `?tune`; not loaded for visitors |
 | `src/bench.ts` | Records frame times and which GPU was used; opened with `?bench` |
 | `src/physics/table.ts` | Version 2: builds the table |
 | `src/quality.ts` | Version 2: adapts quality to measured speed |

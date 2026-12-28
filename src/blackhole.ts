@@ -22,6 +22,10 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
+/** Must match the MODE_ constants in blackhole.frag. */
+export const MODES = { grid: 0, checker: 1, disk: 2, radius: 3 } as const;
+export type Mode = keyof typeof MODES;
+
 /** The black hole picture: one shader that covers the whole screen. */
 export class BlackHole {
   private readonly material = new RawShaderMaterial({
@@ -34,6 +38,10 @@ export class BlackHole {
       uCameraPos: { value: new Vector3() },
       uCameraBasis: { value: new Matrix3() },
       uViewScale: { value: new Vector2() },
+      uMode: { value: MODES.disk as number },
+      uTime: { value: 0 },
+      uBeaming: { value: 0.4 },
+      uExposure: { value: 0.9 },
     },
   });
   private readonly triangle: Mesh;
@@ -46,6 +54,20 @@ export class BlackHole {
     geometry.setAttribute('position', new BufferAttribute(corners, 3));
     this.triangle = new Mesh(geometry, this.material);
     this.triangle.frustumCulled = false;
+  }
+
+  set mode(mode: Mode) {
+    this.material.uniforms.uMode!.value = MODES[mode];
+  }
+
+  /** Time since the start, where 1 is the time light takes to cross one horizon radius. */
+  set time(time: number) {
+    this.material.uniforms.uTime!.value = time;
+  }
+
+  /** How strongly the approaching side is brightened: 0 is the film's look, 1 is full physics. */
+  set beaming(strength: number) {
+    this.material.uniforms.uBeaming!.value = strength;
   }
 
   render(

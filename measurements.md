@@ -42,6 +42,31 @@ Shadow radius in pixels, in a 1000 × 1000 picture:
 - Light bending uses about 15% of the 60 fps budget on the Intel chip. The table planned for step 9 can save at most that, so check whether it is still worth building.
 - Close up is the cheapest view, not the most expensive as the spec expected. Rays that fall in stop early.
 
+## Step 4: grayscale disk (2026-12-28)
+
+Adds the disk with swirl, rotation and the brighter side. No stars, glow or color yet. Intel Iris Xe, median / 95th percentile:
+
+| Picture size | Opening | Close | Far |
+|---|---|---|---|
+| 1920 × 1080 | 6.42 / 6.84 | 6.50 / 6.75 | 4.23 / 4.51 |
+| 3840 × 2160 | 17.13 / 24.26 | 23.06 / 23.46 | 16.00 / 16.35 |
+
+- The disk adds 2 to 5 ms per frame at 1080p, more than the light bending itself. The likely cost is its swirl pattern and the extra samples on the inner ring, but these were not timed separately.
+- 4 times the pixels took 2.7 to 3.8 times as long. The extra samples follow a thin ring, so they grow more slowly than the picture area.
+- The NVIDIA chip and the phone were not measured in this step.
+
+### Accuracy of the disk
+
+The place where each ray first hits the disk, compared with `ray.ts` for 6,400 rays per view:
+
+| Camera distance / elevation | Hit or miss wrong | Largest distance error |
+|---|---|---|
+| 15 / 8° | 0 | 0.052 |
+| 15 / 60° | 0 | 0.020 |
+| 6 / -20° | 1 | 0.034 |
+
+The picture stores this distance in steps of about 0.04, so most of the error is rounding.
+
 ## How to repeat
 
 Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used.

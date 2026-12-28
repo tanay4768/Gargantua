@@ -110,3 +110,17 @@ export function traceRay(
   }
   return { captured: true, escapeAngle: NaN, diskHits };
 }
+
+/**
+ * How much the disk's motion and gravity shift the light we receive.
+ * Above 1 the light is boosted (gas coming toward us); below 1 it is dimmed.
+ * Received brightness changes by this number to the 4th power.
+ *
+ * @param r distance of the gas from the hole
+ * @param r0 camera distance
+ * @param sweep how strongly the light travels with the disk's rotation: angular momentum / energy
+ */
+export function frequencyShift(r: number, r0: number, sweep: number): number {
+  const orbitRate = Math.sqrt(0.5 / (r * r * r));
+  return Math.sqrt(1 - 1.5 / r) / (Math.sqrt(1 - 1 / r0) * (1 - orbitRate * sweep));
+}

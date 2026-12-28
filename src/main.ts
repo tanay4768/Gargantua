@@ -1,6 +1,6 @@
 import { WebGLRenderer, WebGLRenderTarget } from 'three';
 import { runBench } from './bench';
-import { BlackHole } from './blackhole';
+import { BlackHole, type Mode } from './blackhole';
 import { createCamera, createControls, placeCamera } from './camera';
 
 const query = new URLSearchParams(location.search);
@@ -11,8 +11,18 @@ const renderer = new WebGLRenderer({
 document.body.append(renderer.domElement);
 const hole = new BlackHole();
 
-/** Used by tests/render.spec.ts: draws one view off screen and returns its pixels. */
-function capture(distance: number, elevation: number, fov: number, size: number): number[] {
+/** Disk time per second. At 4, the inner edge takes about 12 seconds to go round. */
+const TIME_SPEED = 4;
+
+/** Used by tests/render.spec.ts: draws one view off screen and returns its gray levels, bottom row first. */
+function capture(
+  mode: Mode,
+  distance: number,
+  elevation: number,
+  fov: number,
+  size: number,
+): number[] {
+  hole.mode = mode;
   const camera = createCamera(1, fov);
   placeCamera(camera, distance, elevation);
   const target = new WebGLRenderTarget(size, size, { depthBuffer: false });
@@ -44,7 +54,9 @@ if (query.has('bench')) {
   };
   window.addEventListener('resize', resize);
   resize();
-  renderer.setAnimationLoop(() => {
+  if (query.has('tune')) void import('./tune').then(({ addTuningPanel }) => addTuningPanel(hole));
+  renderer.setAnimationLoop((now) => {
+    hole.time = (now / 1000) * TIME_SPEED;
     controls.update();
     hole.render(renderer, camera);
   });

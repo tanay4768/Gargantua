@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diskAngle, SHADOW_IMPACT, shadowAngle, traceRay } from '../src/physics/ray';
+import { diskAngle, frequencyShift, SHADOW_IMPACT, shadowAngle, traceRay } from '../src/physics/ray';
 
 const DEG = Math.PI / 180;
 const NO_DISK = Infinity;
@@ -77,5 +77,21 @@ describe('disk crossings', () => {
         expect(hit).toBeLessThanOrEqual(12);
       }
     }
+  });
+});
+
+describe('brighter side of the disk', () => {
+  const FAR = 1e9;
+
+  it('dims light from the inner edge to 0.7071 seen from directly above', () => {
+    expect(frequencyShift(3, FAR, 0)).toBeCloseTo(Math.SQRT1_2, 6);
+  });
+
+  it('matches special relativity for gas moving straight at or away from us', () => {
+    // At r = 3 the gas moves at half the speed of light, and gravity alone gives sqrt(1 - 1/3).
+    const gravity = Math.sqrt(1 - 1 / 3);
+    const sweep = 3 / gravity; // light leaving along the direction of motion
+    expect(frequencyShift(3, FAR, sweep)).toBeCloseTo(gravity * Math.sqrt(1.5 / 0.5), 6);
+    expect(frequencyShift(3, FAR, -sweep)).toBeCloseTo(gravity * Math.sqrt(0.5 / 1.5), 6);
   });
 });

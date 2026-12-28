@@ -8,6 +8,18 @@ out vec4 outColor;
 uniform vec3 uCameraPos; // the hole is at the origin, the disk plane is y = 0
 uniform mat3 uCameraBasis; // columns: right, up, backward
 uniform vec2 uViewScale; // tangent of half the field of view, horizontal and vertical
+uniform int uMode;
+uniform float uTime; // in units of light crossing one horizon radius
+uniform float uBeaming; // 0 = film look, 1 = full physics
+uniform float uExposure;
+
+const int MODE_GRID = 0; // bent sky grid only
+const int MODE_CHECKER = 1; // grid plus a checkered disk
+const int MODE_DISK = 2; // the real disk
+const int MODE_RADIUS = 3; // for tests: gray level gives the distance where the disk is hit
+
+const float DISK_INNER = 3.0;
+const float DISK_OUTER = 12.0;
 
 const float PI = 3.14159265359;
 const float STEP = PI / 12.0; // 15 degrees, chosen by the test in plan.md section 1
@@ -26,7 +38,10 @@ float hermite(float u0, float w0, float u1, float w1, float t) {
 
 // Follows u = 1/r by angle around the hole.
 // Returns the angle at which the ray leaves for the sky, or -1.0 if it falls in.
-float traceRay(float u, float w) {
+// hitU holds u at the first three disk plane crossings, or 0 where the disk was missed.
+float traceRay(float u, float w, float crossing, out vec3 hitU) {
+  hitU = vec3(0.0);
+  int hit = 0;
   for (int i = 0; i < MAX_STEPS; i++) {
     // One RK4 step.
     float a1 = bend(u);
@@ -38,6 +53,14 @@ float traceRay(float u, float w) {
     float a4 = bend(u + w3 * STEP);
     float nextU = u + STEP / 6.0 * (w + 2.0 * w2 + 2.0 * w3 + w4);
     float nextW = w + STEP / 6.0 * (a1 + 2.0 * a2 + 2.0 * a3 + a4);
+
+    float t = crossing / STEP - float(i);
+    if (t <= 1.0) {
+      float uc = hermite(u, w, nextU, nextW, t);
+      if (hit < 3 && uc >= 1.0 / DISK_OUTER && uc <= 1.0 / DISK_INNER) hitU[hit] = uc;
+      hit++;
+      crossing += PI;
+    }
 
     if (nextU >= 1.0) return -1.0;
     if (nextU <= 0.0) {
@@ -72,24 +95,205 @@ float skyGrid(vec3 dir, float pixel) {
   return mix(halfOfSky, 0.8, line);
 }
 
-void main() {
-  vec3 ray = normalize(uCameraBasis * vec3(vScreen * uViewScale, -1.0));
+// --- Disk ---------------------------------------------------------------
+
+float hash(ivec2 cell, int seed) {
+  // Whole-number arithmetic gives the same pattern on every GPU.
+  uint h = uint(cell.x) * 374761393u + uint(cell.y) * 668265263u + uint(seed) * 2246822519u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return float((h ^ (h >> 16)) & 0xffffu) / 65535.0;
+}
+
+// Smooth random values. x wraps every `wrap` cells so the pattern has no seam around the disk.
+float noise(vec2 p, int wrap, int seed) {
+  ivec2 cell = ivec2(floor(p));
+  vec2 f = p - floor(p);
+  f = f * f * (3.0 - 2.0 * f);
+  int x0 = ((cell.x % wrap) + wrap) % wrap;
+  int x1 = (x0 + 1) % wrap;
+  return mix(mix(hash(ivec2(x0, cell.y), seed), hash(ivec2(x1, cell.y), seed), f.x),
+             mix(hash(ivec2(x0, cell.y + 1), seed), hash(ivec2(x1, cell.y + 1), seed), f.x), f.y);
+}
+
+// Long streaks: fine detail across the disk, coarse detail around it.
+float streaks(float r, float turn, float pixel, int seed) {
+  float sum = 0.0;
+  float weight = 0.5;
+  float across = 1.6;
+  int around = 5;
+  for (int i = 0; i < 4; i++) {
+    // Detail smaller than a pixel would flicker, so fade it to its average.
+    float visible = 1.0 - smoothstep(0.25, 0.8, across * pixel);
+    float n = noise(vec2(turn * float(around), r * across), around, seed + i);
+    sum += weight * mix(0.5, n, visible);
+    weight *= 0.55;
+    across *= 2.1;
+    around *= 2;
+  }
+  return sum / 1.0096; // total of the four weights
+}
+
+float orbitRate(float r) {
+  return sqrt(0.5 / (r * r * r));
+}
+
+// Inner gas orbits faster than outer gas, which would wind the pattern ever tighter.
+// Two copies that restart at different times are blended, so neither is seen restarting.
+float swirl(float r, float azimuth, float pixel) {
+  const float LIFE = 90.0;
+  float sum = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float clock = uTime / LIFE + 0.5 * float(i);
+    float age = fract(clock);
+    float angle = azimuth + orbitRate(r) * (age + 0.35) * LIFE;
+    int seed = 17 * i + 5 * (int(floor(clock)) & 1023);
+    sum += (1.0 - abs(2.0 * age - 1.0)) * streaks(r, angle / (2.0 * PI), pixel, seed);
+  }
+  return sum;
+}
+
+// Received / emitted light frequency. Same formula as frequencyShift() in ray.ts.
+float frequencyShift(float r, float r0, float sweep) {
+  return sqrt(1.0 - 1.5 / r) / (sqrt(1.0 - 1.0 / r0) * (1.0 - orbitRate(r) * sweep));
+}
+
+// Returns gray light in x and how much it hides what is behind it in y.
+vec2 diskSurface(float r, float azimuth, float pixel, float shift) {
+  // Heat of a thin disk: zero at the inner edge, brightest at r = 4.08, fading outward.
+  float heat = (1.0 - sqrt(DISK_INNER / r)) / (r * r * r) / 0.0020982;
+  float gas = smoothstep(0.25, 0.75, swirl(r, azimuth, pixel));
+  float edge = smoothstep(DISK_INNER, DISK_INNER + 0.25, r) *
+               (1.0 - smoothstep(DISK_OUTER * 0.6, DISK_OUTER, r));
+  float light = heat * mix(0.25, 1.6, gas) * pow(shift, 4.0 * uBeaming);
+  float cover = edge * mix(0.45, 0.97, gas);
+  return vec2(light * cover, cover);
+}
+
+// Plain squares for checking the shape. The underside of the disk is darker.
+float checker(float r, float azimuth, bool fromAbove) {
+  float ring = floor((r - DISK_INNER) / 1.5);
+  float wedge = floor(azimuth / (PI / 12.0));
+  float square = mod(ring + wedge, 2.0);
+  return fromAbove ? mix(0.55, 0.95, square) : mix(0.2, 0.42, square);
+}
+
+struct Ray {
+  float angle; // where it leaves for the sky, or -1.0 if it falls in
+  float crossing; // angle of the first disk plane crossing
+  vec3 hitR; // distance at each of the first three crossings
+  bvec3 hit;
+  vec3 outward; // from the hole to the camera
+  vec3 sideways; // with `outward`, spans the flat plane the ray stays in
+  float impact; // how far off-center the ray is aimed, as seen from far away
+  vec3 direction;
+};
+
+Ray followRay(vec2 screen) {
+  Ray ray;
+  ray.direction = normalize(uCameraBasis * vec3(screen * uViewScale, -1.0));
 
   float r0 = length(uCameraPos);
-  vec3 outward = uCameraPos / r0;
-  float cosView = -dot(ray, outward);
-  vec3 sideways = ray + cosView * outward;
-  float sinView = max(length(sideways), 1e-5);
-  sideways /= sinView;
+  ray.outward = uCameraPos / r0;
+  float cosView = -dot(ray.direction, ray.outward);
+  ray.sideways = ray.direction + cosView * ray.outward;
+  float sinView = max(length(ray.sideways), 1e-5);
+  ray.sideways /= sinView;
 
   float u0 = 1.0 / r0;
   // sqrt(1 - u0) is the camera correction: space is stretched near the hole.
   float w0 = u0 * sqrt(1.0 - u0) * cosView / sinView;
+  ray.impact = 1.0 / sqrt(w0 * w0 + u0 * u0 * (1.0 - u0));
 
-  float angle = traceRay(u0, w0);
-  bool captured = angle < 0.0;
-  vec3 skyDir = captured ? ray : cos(angle) * outward + sin(angle) * sideways;
-  float pixel = length(fwidth(skyDir)) * 0.5;
+  // The ray's plane cuts the disk plane at this angle, and again every half turn.
+  ray.crossing = atan(-ray.outward.y, ray.sideways.y);
+  if (ray.crossing <= 0.0) ray.crossing += PI;
 
-  outColor = vec4(vec3(captured ? 0.0 : skyGrid(skyDir, pixel)), 1.0);
+  vec3 hitU;
+  ray.angle = traceRay(u0, w0, ray.crossing, hitU);
+  ray.hit = greaterThan(hitU, vec3(0.0));
+  ray.hitR = 1.0 / max(hitU, 1e-3);
+  return ray;
+}
+
+float azimuthAt(Ray ray, int i) {
+  float a = ray.crossing + float(i) * PI;
+  vec3 p = cos(a) * ray.outward + sin(a) * ray.sideways;
+  return atan(p.z, p.x);
+}
+
+// Adds up the light from each time the ray passes through the disk, nearest first.
+float diskLight(Ray ray, vec3 pixel) {
+  float r0 = length(uCameraPos);
+  // Which way the light travels compared with the disk's rotation about the y axis.
+  float sweep = -ray.impact * cross(ray.outward, ray.sideways).y;
+  float light = 0.0;
+  float through = 1.0; // how much of what lies behind is still visible
+  for (int i = 0; i < 3; i++) {
+    if (!ray.hit[i]) continue;
+    float r = ray.hitR[i];
+    vec2 surface = diskSurface(r, azimuthAt(ray, i), pixel[i], frequencyShift(r, r0, sweep));
+    light += through * surface.x;
+    through *= 1.0 - surface.y;
+  }
+  return light;
+}
+
+// Bright areas level off smoothly, like film, then convert to screen brightness.
+float develop(float light) {
+  return pow(1.0 - exp(-light * uExposure), 1.0 / 2.2);
+}
+
+// The bent sky, with a checkered disk in front in MODE_CHECKER.
+float shapeView(Ray ray) {
+  bool captured = ray.angle < 0.0;
+  vec3 sky = captured ? ray.direction
+                      : cos(ray.angle) * ray.outward + sin(ray.angle) * ray.sideways;
+  float pixel = length(fwidth(sky)) * 0.5;
+  float shade = captured ? 0.0 : skyGrid(sky, pixel);
+  if (uMode == MODE_CHECKER) {
+    for (int i = 2; i >= 0; i--) {
+      bool fromAbove = (ray.outward.y > 0.0) == (i % 2 == 0);
+      if (ray.hit[i]) shade = checker(ray.hitR[i], azimuthAt(ray, i), fromAbove);
+    }
+  }
+  return shade;
+}
+
+// For tests: the first distance at which the disk is hit, as a gray level. Black means no hit.
+float radiusView(Ray ray) {
+  for (int i = 0; i < 3; i++) {
+    if (ray.hit[i]) return (ray.hitR[i] - DISK_INNER) / (DISK_OUTER - DISK_INNER) * 0.9 + 0.1;
+  }
+  return 0.0;
+}
+
+void main() {
+  Ray ray = followRay(vScreen);
+  vec3 pixel = fwidth(ray.hitR);
+  vec2 dx = dFdx(vScreen);
+  vec2 dy = dFdy(vScreen);
+  float impactPixel = fwidth(ray.impact);
+
+  float gray;
+  if (uMode == MODE_DISK) {
+    // The innermost ring is thinner than a pixel, so take more samples there and only there.
+    bool nearRing = abs(ray.impact - 2.61) < 0.05 + impactPixel;
+    if (nearRing) {
+      float sum = 0.0;
+      for (int y = 0; y < 3; y++) {
+        for (int x = 0; x < 3; x++) {
+          vec2 offset = (vec2(x, y) - 1.0) / 3.0;
+          sum += diskLight(followRay(vScreen + offset.x * dx + offset.y * dy), pixel);
+        }
+      }
+      gray = develop(sum / 9.0);
+    } else {
+      gray = develop(diskLight(ray, pixel));
+    }
+  } else if (uMode == MODE_RADIUS) {
+    gray = radiusView(ray);
+  } else {
+    gray = shapeView(ray);
+  }
+  outColor = vec4(vec3(gray), 1.0);
 }
