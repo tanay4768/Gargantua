@@ -101,7 +101,7 @@ Each step ends with passing checks and one commit. **Stop** marks a point where 
 3. **Shadow on the GPU**, with a grid as the sky so bending is easy to see. Measure the shadow. Record the first speed on the Intel Iris Xe. **Stop: does it bend correctly, and is the speed on track?**
 4. **Disk.** Use a plain gray checker pattern first to check the shape, as the film team did with colored patches. Then add swirl, rotation and the brighter side, still in grayscale. **Stop: choose the brightness strength.**
 5. **Stars**, generated in the shader and kept as sharp points instead of streaks.
-6. **Camera and film look:** controls, opening move, framing, color, glow, exposure. Added at this checkpoint by the owner: smoke at the edges, irregular glow and solid bodies. **Stop: does it look like Gargantua?**
+6. **Camera and film look:** controls, opening move, framing, color, glow, exposure. Added at this checkpoint by the owner: smoke at the edges and irregular glow (planets were tried and removed). **Stop: does it look like Gargantua?**
 7. **Finish and publish:** fallback image, reduced motion, deployment. **Stop: publishing needs Tanay's explicit yes.**
 
 ### Version 2 (day 3, 29 December)

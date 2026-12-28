@@ -44,8 +44,6 @@ Distances are measured in `rs`, the radius of the event horizon (the point of no
 | Rings from light that circles more than about once are faded out | They are far thinner than a pixel and showed up as scattered dots |
 | Glow is added after rendering | Imitates a camera lens |
 | The smoke is a moving pattern shaped to look turbulent, not simulated gas | A full gas simulation is far too slow |
-| Planets are much larger and closer than real ones could be, and move without tidal effects | They would be too small to see |
-| The second, bent image of each planet is hidden | It is thinner than a pixel and showed up as stray dots |
 | The picture is tinted slightly pink | Matches the owner's film references |
 
 ## 3. What the visitor gets

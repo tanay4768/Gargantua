@@ -140,6 +140,18 @@ Two changes made 4K faster:
 - Stars are a fixed number of pixels wide, so they look slightly larger at lower resolutions.
 - The starting resolution for touch screens is a guess until the phone is tested.
 
+## Planets removed (2026-12-28)
+
+Removed at the owner's request. Intel Iris Xe at 1920 x 1080, off-screen timer, median of two runs each. Look as in step 10.
+
+| | Opening | Close | Far |
+|---|---|---|---|
+| With planets | 17.47, 17.47 | 9.92, 9.91 | 10.81, 10.86 |
+| Without | 12.44, 13.91 | 8.29, 8.21 | 9.08, 9.16 |
+
+- 20% to 29% faster in the opening view and about 16% elsewhere. Every pixel had to check for planets, even though they covered very few.
+- The step 10 table was measured with planets, so 1080p should now have more room.
+
 ## How to repeat
 
 Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used. For the live frame rate and resolution, open `?tune`.

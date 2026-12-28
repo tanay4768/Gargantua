@@ -14,7 +14,6 @@ uniform float uBeaming; // 0 = film look, 1 = full physics
 uniform float uPeakTemperature; // hottest part of the disk, in kelvin
 uniform float uSmoke; // 0 = tidy disk, 1 = torn into smoke toward the outer edge
 uniform sampler2D uNoise; // made by src/noise.ts
-uniform vec4 uBodies[2]; // planets: position and radius
 
 const int MODE_GRID = 0; // bent sky grid only
 const int MODE_CHECKER = 1; // grid plus a checkered disk
@@ -50,14 +49,11 @@ float hermiteSlope(float u0, float w0, float u1, float w1, float t) {
 
 // Follows u = 1/r by angle around the hole.
 // Returns the angle at which the ray leaves for the sky, or -1.0 if it falls in.
-// crossU and crossW hold u and its slope at the first three disk plane crossings, bodyU and bodyW
-// at the angles where the ray passes each planet. They are 0 where the ray never gets that far.
-float traceRay(float u, float w, float crossing, vec2 bodyAngle, out vec3 crossU, out vec3 crossW,
-               out vec2 bodyU, out vec2 bodyW) {
+// crossU and crossW hold u and its slope at the first three disk plane crossings, or 0 where the
+// ray never gets that far.
+float traceRay(float u, float w, float crossing, out vec3 crossU, out vec3 crossW) {
   crossU = vec3(0.0);
   crossW = vec3(0.0);
-  bodyU = vec2(0.0);
-  bodyW = vec2(0.0);
   int hit = 0;
   for (int i = 0; i < MAX_STEPS; i++) {
     // One RK4 step.
@@ -80,17 +76,6 @@ float traceRay(float u, float w, float crossing, vec2 bodyAngle, out vec3 crossU
       hit++;
       crossing += PI;
     }
-    // Almost no ray comes near a planet, so check both at once.
-    vec2 tb = bodyAngle / STEP - float(i);
-    if (tb.x >= 0.0 && tb.x < 1.0) {
-      bodyU.x = hermite(u, w, nextU, nextW, tb.x);
-      bodyW.x = hermiteSlope(u, w, nextU, nextW, tb.x);
-    }
-    if (tb.y >= 0.0 && tb.y < 1.0) {
-      bodyU.y = hermite(u, w, nextU, nextW, tb.y);
-      bodyW.y = hermiteSlope(u, w, nextU, nextW, tb.y);
-    }
-
     if (nextU >= 1.0) return -1.0;
     if (nextU <= 0.0) {
       float lo = 0.0;
@@ -265,9 +250,6 @@ struct Ray {
   vec3 crossU; // 1/r and its slope at each of the first three crossings
   vec3 crossW;
   vec3 hitR; // distance at each of those crossings
-  vec2 bodyAngle; // where the ray passes each planet, or -1.0 if it cannot touch it
-  vec2 bodyU;
-  vec2 bodyW;
   bvec3 hit;
   vec3 outward; // from the hole to the camera
   vec3 sideways; // with `outward`, spans the flat plane the ray stays in
@@ -295,18 +277,7 @@ Ray followRay(vec2 screen) {
   ray.crossing = atan(-ray.outward.y, ray.sideways.y);
   if (ray.crossing <= 0.0) ray.crossing += PI;
 
-  // A planet can only be hit if it touches the flat plane this ray stays in.
-  vec3 side = cross(ray.outward, ray.sideways);
-  ray.bodyAngle = vec2(-1.0);
-  for (int k = 0; k < 2; k++) {
-    vec4 body = uBodies[k];
-    if (uMode != MODE_DISK || abs(dot(body.xyz, side)) > body.w) continue;
-    float a = atan(dot(body.xyz, ray.sideways), dot(body.xyz, ray.outward));
-    ray.bodyAngle[k] = a < 0.0 ? a + 2.0 * PI : a;
-  }
-
-  ray.angle = traceRay(u0, w0, ray.crossing, ray.bodyAngle, ray.crossU, ray.crossW, ray.bodyU,
-                       ray.bodyW);
+  ray.angle = traceRay(u0, w0, ray.crossing, ray.crossU, ray.crossW);
   ray.hit = bvec3(ivec3(greaterThanEqual(ray.crossU, vec3(1.0 / DISK_OUTER))) *
                   ivec3(lessThanEqual(ray.crossU, vec3(1.0 / DISK_INNER))));
   ray.hitR = 1.0 / clamp(ray.crossU, 1e-2, 1.0);
@@ -319,48 +290,15 @@ float azimuthAt(Ray ray, int i) {
   return atan(p.z, p.x);
 }
 
-// Color of a planet in rgb and how much of the pixel it covers in a.
-vec4 bodySurface(Ray ray, int k, float pixelAngle) {
-  float u = ray.bodyU[k];
-  if (ray.bodyAngle[k] < 0.0 || u <= 0.0 || u >= 1.0) return vec4(0.0);
-  vec4 body = uBodies[k];
-  float a = ray.bodyAngle[k];
-  vec3 away = cos(a) * ray.outward + sin(a) * ray.sideways;
-  vec3 around = cos(a) * ray.sideways - sin(a) * ray.outward;
-  // Close to the planet the ray is almost straight, so use an ordinary line and sphere.
-  vec3 along = normalize(around * u - away * ray.bodyW[k]);
-  vec3 from = away / u - body.xyz;
-  float nearest = dot(from, along);
-  float miss = sqrt(max(dot(from, from) - nearest * nearest, 0.0));
-  float toCamera = length(uCameraPos - body.xyz);
-  float edge = 1.5 * pixelAngle * toCamera;
-  float cover = 1.0 - smoothstep(body.w - edge, body.w, miss);
-  cover *= smoothstep(1.5 * body.w, 4.0 * body.w, toCamera); // never fly through solid rock
-  // The second image, bent around the far side of the hole, is thinner than a pixel.
-  cover *= 1.0 - smoothstep(1.05 * PI, 1.2 * PI, a);
-  if (cover <= 0.0) return vec4(0.0);
-
-  vec3 normal = normalize(from - along * (nearest + sqrt(max(body.w * body.w - miss * miss, 0.0))));
-  vec2 map = vec2(atan(normal.z, normal.x) / (2.0 * PI) + 0.3 * float(k), normal.y * 0.35);
-  vec4 rough = textureLod(uNoise, map, log2(max(edge / body.w * 60.0, 1.0)));
-  vec3 rock = k == 0 ? mix(vec3(0.10, 0.13, 0.17), vec3(0.42, 0.40, 0.38), smoothstep(0.35, 0.65, rough.g))
-                     : mix(vec3(0.12, 0.10, 0.09), vec3(0.34, 0.29, 0.25), rough.g);
-  // The glowing disk is the only sun here. It is wide, so the shadow edge is soft.
-  float lit = smoothstep(-0.25, 1.0, dot(normal, -normalize(body.xyz)));
-  return vec4(rock * glowColor(uPeakTemperature) * (0.9 * lit * lit + 0.01), cover);
-}
-
-// Adds up the light of the glowing gas and the planets along the ray, nearest first.
+// Adds up the light of the glowing gas along the ray, nearest first.
 // Returns the light in rgb and how much of the sky behind still shows in a.
-vec4 diskLight(Ray ray, vec3 pixel, float pixelAngle) {
+vec4 diskLight(Ray ray, vec3 pixel) {
   float r0 = length(uCameraPos);
   // Which way the light travels compared with the disk's rotation about the y axis.
   float sweep = -ray.impact * cross(ray.outward, ray.sideways).y;
   // How steeply the ray's plane is tilted against the disk plane: 1 is upright, 0 is flat.
   float tilt = max(length(vec2(ray.outward.y, ray.sideways.y)), 1e-3);
 
-  vec4 body0 = bodySurface(ray, 0, pixelAngle);
-  vec4 body1 = bodySurface(ray, 1, pixelAngle);
   vec3 light = vec3(0.0);
   float through = 1.0; // how much of what lies behind is still visible
   // Start the samples at a slightly different depth in each pixel, so layers blend into smoke.
@@ -399,16 +337,6 @@ vec4 diskLight(Ray ray, vec3 pixel, float pixelAngle) {
       float a = center + d;
       float u = uc + d * (wc + d * (c2 / 2.0 + d * (c3 / 6.0 + d * c4 / 24.0)));
       if (a < 0.01 || u <= 1.0 / SMOKE_OUTER || u >= 1.0 / DISK_INNER) continue;
-      if (ray.bodyAngle.x < a) {
-        light += through * body0.a * body0.rgb;
-        through *= 1.0 - body0.a;
-        body0.a = 0.0;
-      }
-      if (ray.bodyAngle.y < a) {
-        light += through * body1.a * body1.rgb;
-        through *= 1.0 - body1.a;
-        body1.a = 0.0;
-      }
       float r = 1.0 / u;
       vec3 p = cos(a) * ray.outward + sin(a) * ray.sideways;
       float gas = gasAt(r, atan(p.z, p.x), p.y, lod);
@@ -422,10 +350,6 @@ vec4 diskLight(Ray ray, vec3 pixel, float pixelAngle) {
       through *= 1.0 - cover;
     }
   }
-  light += through * body0.a * body0.rgb;
-  through *= 1.0 - body0.a;
-  light += through * body1.a * body1.rgb;
-  through *= 1.0 - body1.a;
   return vec4(light, through);
 }
 
@@ -463,7 +387,6 @@ void main() {
   vec2 dx = dFdx(vScreen);
   vec2 dy = dFdy(vScreen);
   float impactPixel = fwidth(ray.impact);
-  float pixelAngle = length(dFdy(ray.direction));
 
   // Gravity spreads or squeezes the patch of sky behind each pixel. A star's light is focused
   // by the ratio of the unbent patch to the bent one.
@@ -492,12 +415,12 @@ void main() {
       slope /= max(length(slope), 1e-9);
       vec2 across = slope.x * dx + slope.y * dy;
       for (int i = 0; i < 9; i++) {
-        sum += diskLight(followRay(vScreen + across * (float(i) - 4.0) / 9.0), pixel, pixelAngle);
+        sum += diskLight(followRay(vScreen + across * (float(i) - 4.0) / 9.0), pixel);
       }
       sum /= 9.0;
       color = sum.rgb + sum.a * starlight;
     } else {
-      vec4 disk = diskLight(ray, pixel, pixelAngle);
+      vec4 disk = diskLight(ray, pixel);
       color = disk.rgb + disk.a * starlight;
     }
   } else if (uMode == MODE_STARS) {
