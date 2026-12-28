@@ -3,7 +3,7 @@ import { runBench } from './bench';
 import { BlackHole, type Mode } from './blackhole';
 import { createCamera, createControls, createOpeningMove, fitCamera, placeCamera } from './camera';
 import { Picture } from './post';
-import { AdaptiveQuality, detailLimit, startScale } from './quality';
+import { AdaptiveQuality, detailLimit, pixelRatio, startScale } from './quality';
 
 const query = new URLSearchParams(location.search);
 const renderer = new WebGLRenderer({
@@ -44,7 +44,10 @@ if (query.has('bench')) {
   const output = document.createElement('pre');
   output.textContent = 'Measuring…';
   document.body.replaceChildren(output);
-  void runBench(renderer, picture, Number(query.get('scale') ?? 1)).then((result) => {
+  const progress = (done: number, total: number): void => {
+    output.textContent = `Measuring ${done + 1} of ${total}. Please keep this page open.`;
+  };
+  void runBench(renderer, hole, picture, progress, Number(query.get('scale') ?? 1)).then((result) => {
     output.textContent = JSON.stringify(result, null, 2);
   });
 } else if (query.has('capture')) {
@@ -55,12 +58,14 @@ if (query.has('bench')) {
   const openingMove = createOpeningMove(camera, controls, renderer.domElement);
   const drawingSize = new Vector2();
   let quality: AdaptiveQuality | undefined;
+  const touch = matchMedia('(pointer: coarse)').matches;
   const resize = (): void => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const pagePixels = window.innerWidth * window.innerHeight;
+    renderer.setPixelRatio(pixelRatio(pagePixels, window.devicePixelRatio, touch));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.getDrawingBufferSize(drawingSize);
     const pixels = drawingSize.x * drawingSize.y;
-    quality ??= new AdaptiveQuality(startScale(pixels, matchMedia('(pointer: coarse)').matches));
+    quality ??= new AdaptiveQuality(startScale(pixels, touch));
     quality.detailLimit = detailLimit(pixels);
     picture.setSize(drawingSize.x, drawingSize.y, quality.scale);
     fitCamera(camera, window.innerWidth / window.innerHeight);

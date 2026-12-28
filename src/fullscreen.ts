@@ -19,6 +19,13 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
+// Phones calculate with 16 bits unless told otherwise. That breaks the random numbers behind the
+// stars and smoke: 65535 does not fit in a 16-bit decimal number, so every result became 0.
+const PRECISION = `precision highp float;
+precision highp int;
+precision highp sampler2D;
+`;
+
 // One oversized triangle covers the screen with no seam down the middle.
 const geometry = new BufferGeometry();
 geometry.setAttribute(
@@ -39,7 +46,7 @@ export class FullscreenPass<U extends Record<string, IUniform>> {
     const material = new RawShaderMaterial({
       glslVersion: GLSL3,
       vertexShader,
-      fragmentShader,
+      fragmentShader: PRECISION + fragmentShader,
       uniforms,
       depthTest: false,
       depthWrite: false,

@@ -152,6 +152,29 @@ Removed at the owner's request. Intel Iris Xe at 1920 x 1080, off-screen timer, 
 - 20% to 29% faster in the opening view and about 16% elsewhere. Every pixel had to check for planets, even though they covered very few.
 - The step 10 table was measured with planets, so 1080p should now have more room.
 
+## Step 11, first phone test (2026-12-28)
+
+Realme 12x 5G, Chrome, read from the owner's screenshots. **The picture was broken**, so these speeds are only a hint: the disk was invisible and the stars sat in rows.
+
+| Page layout | Speed shown |
+|---|---|
+| Normal | 41 fps at 60% resolution |
+| Much wider, probably "Desktop site" mode | 17 fps at 35% resolution |
+
+- Cause of the broken picture: fragment shaders may use 16-bit numbers unless told otherwise. 65535 is too large for a 16-bit decimal, so the random function returned 0 everywhere. Making it return 0 on the laptop gave the same picture. Not yet confirmed on the phone.
+- Both rows would fit a similar cost per pixel if the second page was about 980 page pixels wide. Touch screens are now limited to the pixels of 1080p.
+
+New parts test on Intel Iris Xe at 1920 x 1080, opening view, median / 95th percentile:
+
+| Part | Time |
+|---|---|
+| Bending only | 5.10 / 5.15 |
+| Bending, stars and glow | 8.01 / 8.28 |
+| Everything | 12.51 / 12.99 |
+| Everything, fewer disk samples | 10.51 / 10.67 |
+
+Fewer samples is 16% faster and hard to tell apart at phone size. Visitors still get full detail everywhere until the phone has been measured.
+
 ## How to repeat
 
 Run `npm run dev` and open `?bench`. Add `&scale=2` for 4K, or `&gpu=high` to ask for the faster GPU. The result names the GPU that was used. For the live frame rate and resolution, open `?tune`.

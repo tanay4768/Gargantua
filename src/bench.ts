@@ -1,14 +1,24 @@
 import { WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { createCamera, placeCamera } from './camera';
+import type { BlackHole, Mode } from './blackhole';
 import type { Picture } from './post';
 
 const WIDTH = 1920;
 const HEIGHT = 1080;
-const VIEWS = [
-  { name: 'opening', distance: 15, elevation: 8 },
+const OPENING = { distance: 15, elevation: 8 };
+const VIEWS: { name: string; distance: number; elevation: number; mode?: Mode; fine?: boolean }[] = [
+  { name: 'opening', ...OPENING },
   { name: 'close', distance: 4, elevation: 8 },
   { name: 'far', distance: 40, elevation: 8 },
+  // Parts of the opening view, to see where the time goes.
+  { name: 'bending only', ...OPENING, mode: 'grid' },
+  { name: 'bending, stars, glow', ...OPENING, mode: 'stars' },
+  { name: 'fewer samples', ...OPENING, fine: false },
 ];
+/** Slow devices stop early, so that the whole test stays under a minute. */
+const WARM_UP_MS = 1000;
+const MEASURE_MS = 6000;
+const FEWEST_SAMPLES = 10;
 
 export interface BenchResult {
   gpu: string;
@@ -33,7 +43,9 @@ export function gpuName(renderer: WebGLRenderer): string {
  */
 export async function runBench(
   renderer: WebGLRenderer,
+  hole: BlackHole,
   picture: Picture,
+  progress: (done: number, total: number) => void,
   scale = 1,
   samples = 40,
   framesPerSample = 8,
@@ -52,11 +64,18 @@ export async function runBench(
   };
 
   const views: BenchResult['views'] = [];
-  for (const { name, distance, elevation } of VIEWS) {
+  for (const [done, { name, distance, elevation, mode = 'disk', fine = true }] of VIEWS.entries()) {
+    progress(done, VIEWS.length);
+    await new Promise((next) => setTimeout(next, 50)); // lets the browser show the progress
     placeCamera(camera, distance, elevation);
-    for (let i = 0; i < 10; i++) draw(framesPerSample); // let the GPU reach full speed
+    hole.mode = mode;
+    hole.fine = fine;
+    const warmUp = performance.now();
+    for (let i = 0; i < 10 && performance.now() - warmUp < WARM_UP_MS; i++) draw(framesPerSample);
+    const start = performance.now();
     const times: number[] = [];
     for (let i = 0; i < samples; i++) {
+      if (i >= FEWEST_SAMPLES && performance.now() - start > MEASURE_MS) break;
       times.push(draw(framesPerSample));
       await new Promise((done) => setTimeout(done));
     }

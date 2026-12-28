@@ -22,4 +22,5 @@ A real-time, non-spinning black hole in the browser. Read `intent.md`, `spec.md`
 ## Things Claude gets wrong
 
 - Forgetting the camera correction `sqrt(1 - 1/r)`. Without it the shadow is up to 11.5% too large at `r = 4`
+- Assuming phones calculate like desktops. Without `precision highp int` the disk vanished on a Mali GPU while every desktop test passed
 - Treating filtered test output as a pass. Check the exit code, and do not commit until the tests have really run

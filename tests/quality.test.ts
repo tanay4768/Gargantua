@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AdaptiveQuality, detailLimit, startScale } from '../src/quality';
+import { AdaptiveQuality, detailLimit, pixelRatio, startScale } from '../src/quality';
 
 /**
  * Pretends to be a device. A frame costs `fixed` plus `full` at full resolution, shrinking with the
@@ -77,6 +77,13 @@ describe('adaptive quality', () => {
     expect(startScale(1920 * 1080, false)).toBe(1);
     expect(startScale(3840 * 2160, false)).toBeCloseTo(0.5, 1);
     expect(startScale(824 * 1830, true)).toBeLessThan(0.75);
+  });
+
+  it('limits the picture size on a phone in desktop site mode, and leaves normal screens alone', () => {
+    const ratio = pixelRatio(980 * 1650, 3, true);
+    expect(980 * 1650 * ratio ** 2).toBeCloseTo(1920 * 1080, -1);
+    expect(pixelRatio(360 * 606, 3, true)).toBe(2);
+    expect(pixelRatio(1536 * 864, 1.25, false)).toBe(1.25);
   });
 
   it('ignores the long gap after switching to another tab', () => {

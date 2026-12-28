@@ -137,3 +137,25 @@ test('stars stay round points however much the light is bent', async ({ page }) 
   const mid = size / 2;
   expect(gray[mid * size + mid]).toBe(0);
 });
+
+test('every shader asks for full precision, which phones do not give by default', async ({ page }) => {
+  await page.addInitScript(() => {
+    const sources: string[] = [];
+    Object.assign(window, { sources });
+    const original = WebGL2RenderingContext.prototype.shaderSource;
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+      if (source.includes('outColor')) sources.push(source);
+      original.call(this, shader, source);
+    };
+  });
+  await page.goto('/');
+  const sources = (): Promise<string[]> =>
+    page.evaluate(() => (window as unknown as { sources: string[] }).sources);
+  // The scene, the smoke pattern, two blurs and the final picture.
+  await expect.poll(async () => (await sources()).length).toBe(5);
+  for (const source of await sources()) {
+    for (const type of ['float', 'int', 'sampler2D']) {
+      expect(source).toContain(`precision highp ${type};`);
+    }
+  }
+});

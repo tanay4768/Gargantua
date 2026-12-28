@@ -9,16 +9,24 @@ export function addTuningPanel(
   hole: BlackHole,
   picture: Picture,
 ): (ms: number, scale: number) => void {
-  const panel = document.createElement('div');
+  // Folded, only the speed shows. It starts folded on touch screens, where space is short.
+  const panel = document.createElement('details');
+  panel.open = !matchMedia('(pointer: coarse)').matches;
   panel.style.cssText =
-    'position:fixed;left:16px;bottom:16px;padding:14px 16px;background:#111d;border:1px solid #555;' +
-    'border-radius:8px;font:14px system-ui;display:grid;gap:10px;width:300px;color:#eee';
+    'position:fixed;left:10px;bottom:10px;padding:8px 12px;background:#111d;border:1px solid #555;' +
+    'border-radius:8px;font:12px system-ui;width:max-content;color:#eee';
+  const speed = document.createElement('summary');
+  speed.style.cssText = 'cursor:pointer;padding:4px 0';
+  speed.textContent = 'Measuring…';
+  const body = document.createElement('div');
+  body.style.cssText = 'display:grid;gap:6px;width:210px;padding-top:6px';
+  panel.append(speed, body);
 
   const buttons = document.createElement('div');
-  buttons.style.cssText = 'display:flex;gap:6px';
+  buttons.style.cssText = 'display:flex;gap:4px';
   const choices: [Mode, string][] = [
-    ['grid', 'Bent sky'],
-    ['checker', 'Shape check'],
+    ['grid', 'Grid'],
+    ['checker', 'Shape'],
     ['stars', 'Stars'],
     ['disk', 'Full'],
   ];
@@ -35,12 +43,12 @@ export function addTuningPanel(
     const button = document.createElement('button');
     button.textContent = label;
     button.dataset.mode = mode;
-    button.style.cssText = 'flex:1;padding:6px;border:0;border-radius:5px;cursor:pointer';
+    button.style.cssText = 'flex:1;padding:6px 2px;border:0;border-radius:5px;font:inherit;cursor:pointer';
     button.addEventListener('click', () => select(mode));
     buttons.append(button);
   }
 
-  panel.append(buttons);
+  body.append(buttons);
   const addSlider = (
     name: string,
     [min, max, step]: [number, number, number],
@@ -48,10 +56,11 @@ export function addTuningPanel(
     apply: (value: number) => void,
   ): void => {
     const label = document.createElement('label');
-    label.style.cssText = 'display:grid;gap:2px';
+    label.style.cssText = 'display:grid';
     const text = document.createElement('span');
     const slider = document.createElement('input');
     slider.type = 'range';
+    slider.style.cssText = 'width:100%;margin:2px 0';
     slider.name = name;
     Object.assign(slider, { min, max, step });
     slider.value = String(start);
@@ -61,7 +70,7 @@ export function addTuningPanel(
     };
     slider.addEventListener('input', update);
     label.append(text, slider);
-    panel.append(label);
+    body.append(label);
     update();
   };
   addSlider('Brighter side', [0, 1, 0.05], hole.beaming, (v) => (hole.beaming = v));
@@ -70,8 +79,19 @@ export function addTuningPanel(
   addSlider('Glow', [0, 0.5, 0.01], picture.glow, (v) => (picture.glow = v));
   addSlider('Exposure', [0.2, 3, 0.05], picture.exposure, (v) => (picture.exposure = v));
 
-  const speed = document.createElement('output');
-  panel.append(speed);
+  const fine = document.createElement('label');
+  const fineBox = document.createElement('input');
+  fineBox.type = 'checkbox';
+  fineBox.checked = hole.fine;
+  fineBox.addEventListener('change', () => (hole.fine = fineBox.checked));
+  fine.append(fineBox, ' Fine detail');
+  body.append(fine);
+
+  const test = document.createElement('a');
+  test.href = '?bench&scale=0.35';
+  test.textContent = 'Run speed test (under a minute)';
+  test.style.cssText = 'color:#9cf;padding:6px 0';
+  body.append(test);
   document.body.append(panel);
   select('disk');
 
@@ -81,7 +101,7 @@ export function addTuningPanel(
     frames++;
     elapsed += ms;
     if (elapsed < 500) return;
-    speed.textContent = `${Math.round((frames * 1000) / elapsed)} fps at ${Math.round(scale * 100)}% resolution`;
+    speed.textContent = `${Math.round((frames * 1000) / elapsed)} fps at ${Math.round(scale * 100)}%`;
     frames = 0;
     elapsed = 0;
   };

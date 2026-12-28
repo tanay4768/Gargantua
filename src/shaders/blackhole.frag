@@ -1,6 +1,5 @@
 // Draws a non-spinning black hole by following one light ray backwards per pixel.
 // The reference for this calculation is src/physics/ray.ts; keep the two in step.
-precision highp float;
 
 in vec2 vScreen; // -1 to 1 across the picture
 out vec4 outColor;
@@ -12,6 +11,7 @@ uniform int uMode;
 uniform float uTime; // in units of light crossing one horizon radius
 uniform float uBeaming; // 0 = film look, 1 = full physics
 uniform float uPeakTemperature; // hottest part of the disk, in kelvin
+uniform bool uFine; // false takes fewer samples, for weak GPUs
 uniform float uSmoke; // 0 = tidy disk, 1 = torn into smoke toward the outer edge
 uniform sampler2D uNoise; // made by src/noise.ts
 
@@ -316,7 +316,7 @@ vec4 diskLight(Ray ray, vec3 pixel) {
     // The disk is a thin wedge, thicker outside. Take samples across it.
     float thickness = mix(0.007, 0.022, smoothstep(4.0, 13.0, ray.hitR[i]));
     float reach = min(asin(min(2.2 * thickness / tilt, 0.95)), 0.6);
-    int count = i == 0 ? 6 : (i == 1 ? 4 : 2);
+    int count = i == 0 ? (uFine ? 6 : 3) : (i == 1 && uFine ? 4 : 2);
     float spacing = 2.0 / float(count);
 
     // The ray's own equation gives u around the crossing, so nothing is traced twice.
@@ -409,15 +409,17 @@ void main() {
     bool nearRing = impactPixel > 0.006 && abs(ray.impact - 2.61) < 0.05 + impactPixel;
     if (nearRing) {
       vec4 sum = vec4(0.0);
-      // Across the ring the picture changes fast; along it, hardly at all. So put all nine
+      // Across the ring the picture changes fast; along it, hardly at all. So put all the
       // samples in a line across it.
       vec2 slope = vec2(dFdx(ray.impact), dFdy(ray.impact));
       slope /= max(length(slope), 1e-9);
       vec2 across = slope.x * dx + slope.y * dy;
-      for (int i = 0; i < 9; i++) {
-        sum += diskLight(followRay(vScreen + across * (float(i) - 4.0) / 9.0), pixel);
+      int count = uFine ? 9 : 3;
+      for (int i = 0; i < count; i++) {
+        float offset = (float(i) + 0.5) / float(count) - 0.5;
+        sum += diskLight(followRay(vScreen + across * offset), pixel);
       }
-      sum /= 9.0;
+      sum /= float(count);
       color = sum.rgb + sum.a * starlight;
     } else {
       vec4 disk = diskLight(ray, pixel);

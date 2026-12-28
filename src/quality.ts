@@ -8,6 +8,15 @@ export function startScale(pixels: number, touch: boolean): number {
   return Math.min(1, Math.sqrt((touch ? START_PIXELS.touch : START_PIXELS.mouse) / pixels));
 }
 
+/** Phones in "Desktop site" mode claim a huge page, so limit what counts as full resolution. */
+const MOST_PIXELS = { mouse: 3840 * 2160, touch: 1920 * 1080 };
+
+/** Screen pixels to draw per page pixel, before adapting. */
+export function pixelRatio(pagePixels: number, deviceRatio: number, touch: boolean): number {
+  const most = touch ? MOST_PIXELS.touch : MOST_PIXELS.mouse;
+  return Math.min(deviceRatio, 2, Math.sqrt(most / pagePixels));
+}
+
 /** Share of full resolution, per side. At 0.5 a quarter of the pixels are drawn. */
 const LEVELS = [1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.35] as const;
 

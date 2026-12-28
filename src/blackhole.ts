@@ -29,6 +29,8 @@ export class BlackHole {
   temperature = 4800;
   /** 0 is a tidy disk, 1 is torn into smoke toward the outer edge. */
   smoke = 0.25;
+  /** False takes fewer samples through the disk and the thin ring, for weak GPUs. */
+  fine = true;
 
   private noise: Texture | undefined;
 
@@ -41,6 +43,7 @@ export class BlackHole {
     uBeaming: { value: 0 },
     uPeakTemperature: { value: 0 },
     uSmoke: { value: 0 },
+    uFine: { value: true },
     uNoise: { value: null as Texture | null },
   });
 
@@ -56,6 +59,7 @@ export class BlackHole {
     u.uBeaming.value = this.beaming;
     u.uPeakTemperature.value = this.temperature;
     u.uSmoke.value = this.smoke;
+    u.uFine.value = this.fine;
     u.uNoise.value = this.noise ??= createNoise(renderer);
     this.pass.render(renderer, target);
   }

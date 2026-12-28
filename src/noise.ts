@@ -11,7 +11,6 @@ import { FullscreenPass } from './fullscreen';
 const SIZE = 512;
 
 const shader = `
-precision highp float;
 in vec2 vScreen;
 out vec4 outColor;
 

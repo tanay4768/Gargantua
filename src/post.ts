@@ -22,7 +22,6 @@ const GLOW_PIXELS = 960 * 540;
 const GLOW_TOTAL = (1.25 ** LEVELS - 1) / 0.25;
 
 const header = `
-precision highp float;
 in vec2 vScreen;
 out vec4 outColor;
 uniform sampler2D uImage;
