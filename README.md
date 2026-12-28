@@ -92,3 +92,7 @@ The ingredients are not new. This project combines and measures them.
 - [Three.js](https://threejs.org) and [Vite](https://vite.dev)
 
 Inspired by the film *Interstellar*, and not connected with it.
+
+## License
+
+[MIT](LICENSE). You may use, change and share the code if you keep the copyright notice.
